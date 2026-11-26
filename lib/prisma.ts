@@ -18,6 +18,8 @@ const REQUIRED_DELEGATES = [
   'notificationState',
   'shipmentTrackingLink',
   'deliveryTrackingEvent',
+  'accessRequest',
+  'companyInvitation',
 ] as const;
 
 type PrismaLogLevel = ('warn' | 'error')[];
@@ -147,6 +149,12 @@ export function getPrismaRuntimeDiagnostics() {
       notificationState:
         typeof candidate.notificationState === 'object' &&
         candidate.notificationState !== null,
+      accessRequest:
+        typeof candidate.accessRequest === 'object' &&
+        candidate.accessRequest !== null,
+      companyInvitation:
+        typeof candidate.companyInvitation === 'object' &&
+        candidate.companyInvitation !== null,
     },
     matchesCurrentSchema: hasCurrentDelegates(prisma),
   };

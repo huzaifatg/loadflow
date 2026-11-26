@@ -131,6 +131,15 @@ model Company {
   trackingLinks      ShipmentTrackingLink[]
   trackingEvents     DeliveryTrackingEvent[]
 
+  // Sprint 20 — commercial foundation, demo isolation & subscription readiness
+  isDemo                Boolean             @default(false) @map("is_demo")
+  subscriptionStatus    SubscriptionStatus  @default(ACTIVE) @map("subscription_status")
+  billingEmail          String?             @map("billing_email")
+  billingOwnerUserId    String?             @map("billing_owner_user_id") @db.Uuid
+  subscriptionUpdatedAt DateTime?           @map("subscription_updated_at")
+  invitations           CompanyInvitation[]
+  approvedRequests      AccessRequest[]
+
   @@map("companies")
 }
 
@@ -468,5 +477,89 @@ model DeliveryTrackingEvent {
   @@index([companyId, deliveryId, occurredAt])
   @@index([deliveryId, customerVisible, occurredAt])
   @@map("delivery_tracking_events")
+}
+
+// ─── Sprint 20: Commercial Foundation, Access & Invitations ──────────────────
+
+enum SubscriptionStatus {
+  PILOT
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELED
+
+  @@map("subscription_status")
+}
+
+enum AccessRequestStatus {
+  PENDING
+  REVIEWED
+  APPROVED
+  REJECTED
+
+  @@map("access_request_status")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+
+  @@map("invitation_status")
+}
+
+/// Prospective customer access request captured from /request-access.
+model AccessRequest {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName             String              @map("full_name")
+  businessEmail        String              @map("business_email")
+  companyName          String              @map("company_name")
+  jobRole              String              @map("job_role")
+  fleetSize            String              @map("fleet_size")
+  planningMethod       String              @map("planning_method")
+  message              String?             @map("message")
+  status               AccessRequestStatus @default(PENDING) @map("status")
+  reviewNotes          String?             @map("review_notes")
+  reviewedAt           DateTime?           @map("reviewed_at")
+  reviewedByUserId     String?             @map("reviewed_by_user_id") @db.Uuid
+  reviewedByEmail      String?             @map("reviewed_by_email")
+  provisionedCompanyId String?             @map("provisioned_company_id") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  provisionedCompany Company? @relation(fields: [provisionedCompanyId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([businessEmail])
+  @@map("access_requests")
+}
+
+/// Cryptographically hashed single-use invitation bound to a company, email, and role.
+model CompanyInvitation {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String           @map("company_id") @db.Uuid
+  email            String           @map("email")
+  role             Role             @default(MEMBER) @map("role")
+  tokenHash        String           @unique @map("token_hash")
+  tokenPreview     String           @map("token_preview")
+  status           InvitationStatus @default(PENDING) @map("status")
+  expiresAt        DateTime         @map("expires_at")
+  acceptedAt       DateTime?        @map("accepted_at")
+  acceptedByUserId String?          @map("accepted_by_user_id") @db.Uuid
+  revokedAt        DateTime?        @map("revoked_at")
+  invitedByUserId  String?          @map("invited_by_user_id") @db.Uuid
+  invitedByEmail   String?          @map("invited_by_email")
+  accessRequestId  String?          @map("access_request_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([email, status])
+  @@index([companyId, email])
+  @@map("company_invitations")
 }
 

@@ -1,10 +1,17 @@
-# Row Level Security — Architecture & Operations
+# Row Level Security — Architecture & Actual Runtime Status
 
-## Status: **ACTIVE ✓**
+## Status: **POLICIES DEFINED / APPLICATION-LAYER ISOLATION ENFORCED IN RUNTIME**
 
-Database-enforced tenant isolation is enabled on all application tables. RLS policies are actively enforced whenever the application operates within an authenticated context.
+> **Honesty notice (Sprint 20 Security Review):**
+> Earlier documentation described database-enforced RLS as active across the runtime.
+> In practice:
+> 1. Prisma connects using the PostgreSQL `postgres` role (`BYPASSRLS = true`).
+> 2. Although `withRLS()` is prepared in `lib/rls.ts`, **API route handlers and Server Components currently execute Prisma queries directly without wrapping them in `withRLS()`**.
+> 3. Therefore, active runtime tenant isolation today is **application-layer** (`getAuthContext()` + `companyId` scoping on every query + `assertOwnership()`), while PostgreSQL RLS policies remain active for direct Supabase `authenticated` / PostgREST access.
 
-## Architecture
+See `lib/security/tenant.ts` for the matching architectural note.
+
+## Target Architecture (`withRLS`, prepared in `lib/rls.ts`)
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -13,7 +20,7 @@ Database-enforced tenant isolation is enabled on all application tables. RLS pol
 │  getAuthContext() → userId                                      │
 │       │                                                         │
 │       ▼                                                         │
-│  withRLS(userId, async (tx) => { ... })                        │
+│  withRLS(userId, async (tx) => { ... })  [NOT YET WIRED]        │
 │       │                                                         │
 │       ├── set_config('request.jwt.claim.sub', userId, true)    │
 │       ├── SET LOCAL ROLE authenticated                          │

@@ -23,6 +23,8 @@ const REQUIRED_MODELS = [
   'NotificationState',
   'ShipmentTrackingLink',
   'DeliveryTrackingEvent',
+  'AccessRequest',
+  'CompanyInvitation',
 ];
 
 function cleanupTempAndBackupDlls() {
