@@ -103,6 +103,14 @@
   --color-border: #e3e6ec;
   --color-border-strong: #cdd2db;
 
+  /* ── Marketing editorial palette ────────────────── */
+  --color-editorial-bg: #faf9f6;
+  --color-editorial-subtle: #f3f2ed;
+  --color-editorial-border: #e5e3dc;
+  --color-editorial-border-strong: #d5d2c8;
+  --color-editorial-ink: #12151c;
+  --color-editorial-muted: #525866;
+
   /* ── App chrome (sidebar) ───────────────────────── */
   --color-sidebar-bg: #0b1220;
   --color-sidebar-hover: rgba(148, 163, 184, 0.08);

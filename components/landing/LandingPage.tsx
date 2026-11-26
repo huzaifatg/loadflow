@@ -7,17 +7,16 @@ import {
   Check,
   ClipboardList,
   FileSpreadsheet,
+  Minus,
   Package,
   Scale,
   ShieldAlert,
   Sparkles,
   Truck,
-  XCircle,
 } from 'lucide-react';
-import { buttonClasses } from '@/components/ui/Button';
 import { MarketingShell } from '@/components/marketing/MarketingShell';
+import { ProductShowcase } from '@/components/marketing/ProductShowcase';
 import {
-  DispatchBoardPreview,
   LoadPlanPreview,
   TrackingPagePreview,
 } from '@/components/marketing/ProductPreview';
@@ -25,75 +24,28 @@ import { siteConfig } from '@/lib/site-config';
 
 const PROBLEMS = [
   {
-    title: 'Spreadsheets break when orders change',
+    number: '01',
+    title: 'Spreadsheets break as soon as orders shift',
     description:
-      'Copying customer orders from CSVs into ad-hoc dispatch sheets leads to missed stops, stale weights, and last-minute rewrites.',
+      'Copying customer orders between CSV files and shared dispatch tabs leads to dropped stops, stale weights, and last-minute rewrites.',
   },
   {
-    title: 'Weight guesswork wastes truck space',
+    number: '02',
+    title: 'Weight guesswork wastes vehicle capacity',
     description:
-      'Dispatchers guess which truck fits the day’s orders or split runs too late, overloading vans while box trucks leave half full.',
+      'Dispatchers estimate by feel which orders belong on a truck, overloading smaller vans while larger box trucks leave the yard half empty.',
   },
   {
-    title: 'Double-booked vehicles and drivers',
+    number: '03',
+    title: 'Double-booked trucks and drivers slip through',
     description:
-      'Without one shared dispatch view, two planners can assign the same truck or driver to overlapping runs on the same day.',
+      'Without a shared daily schedule, two planners can assign the same driver or truck to overlapping load plans on the same date.',
   },
   {
-    title: 'Constant "where is my order?" calls',
+    number: '04',
+    title: 'Customers keep calling to ask where their order is',
     description:
-      'Customers phone the office all day because there is no clean, shareable status link showing dispatch progress.',
-  },
-];
-
-const CAPABILITIES = [
-  {
-    icon: Package,
-    title: 'Delivery & Order Intake',
-    description:
-      'Manage pending orders, customer destinations, itemized SKUs, total weight (kg), and target dates in one queue.',
-  },
-  {
-    icon: FileSpreadsheet,
-    title: 'Safe CSV Import Pipeline',
-    description:
-      'Upload order spreadsheets with column mapping, row-by-row validation preview, and import history instead of manual re-entry.',
-  },
-  {
-    icon: Truck,
-    title: 'Fleet & Driver Directory',
-    description:
-      'Track your vehicles, payload capacities, and driver availability alongside current assignments across active plans.',
-  },
-  {
-    icon: Scale,
-    title: 'Capacity-Based Load Planning',
-    description:
-      'Build multi-stop load plans (DRAFT → READY → DISPATCHED → COMPLETED) with live payload weight checks before dispatch.',
-  },
-  {
-    icon: Sparkles,
-    title: 'Recommendations & Weight Optimizer',
-    description:
-      'Get ranked truck and driver recommendations for selected stops, or bin-pack pending deliveries by weight across available vehicles (capacity-based, not street-level routing).',
-  },
-  {
-    icon: CalendarClock,
-    title: 'Dispatch Board & Weekly Calendar',
-    description:
-      'See unassigned orders, draft/ready/dispatched plans, and 7-day truck schedules side by side with inline quick-assignment.',
-  },
-  {
-    icon: ShieldAlert,
-    title: 'Conflicts & Operational Exceptions',
-    description:
-      'Surface overlapping truck/driver schedules, overdue pending orders, unassigned drivers, and over-capacity plans before departure.',
-  },
-  {
-    icon: ClipboardList,
-    title: 'Shareable Customer Tracking Links',
-    description:
-      'Generate revocable, expiring tracking URLs for any delivery so recipients see dispatcher-posted milestones and ETA without logging in.',
+      'When there is no clean, single-delivery status page to send recipients, inbound phone calls interrupt the dispatch desk all day.',
   },
 ];
 
@@ -102,199 +54,321 @@ const WORKFLOW_STEPS = [
     step: '01',
     title: 'Import or add deliveries',
     description:
-      'Bring in daily customer orders via CSV preview or manual entry with itemized quantities and weights.',
+      'Bring in daily customer orders with column-mapped CSV validation or manual entry including SKUs, destinations, and weights.',
   },
   {
     step: '02',
-    title: 'Plan capacity-checked runs',
+    title: 'Pack runs by vehicle capacity',
     description:
-      'Assign orders to trucks manually, via deterministic truck/driver recommendations, or with weight-based load packing.',
+      'Assign orders into multi-stop load plans manually, via deterministic truck/driver recommendations, or with weight-based bin packing.',
   },
   {
     step: '03',
-    title: 'Review conflicts and dispatch',
+    title: 'Resolve conflicts before dispatch',
     description:
-      'Catch missing drivers, overloaded trucks, or double-booked resources on the Dispatch Board before marking runs dispatched.',
+      'Spot missing drivers, overloaded trucks, or same-day double-bookings directly on the Dispatch Board before locking a run.',
   },
   {
     step: '04',
-    title: 'Share tracking updates',
+    title: 'Share recipient tracking links',
     description:
-      'Send recipients a clean tracking link that stays scoped to their delivery and updates as dispatchers progress the run.',
+      'Send a revocable URL scoped to one delivery so customers see dispatcher-posted milestones and delivery windows without logging in.',
+  },
+];
+
+const CAPABILITIES = [
+  {
+    icon: Package,
+    title: 'Delivery & Order Intake',
+    description:
+      'Keep pending orders, recipient details, itemized SKUs, total weight (kg), and target dates organized in one queue.',
+  },
+  {
+    icon: FileSpreadsheet,
+    title: 'Validated CSV Import',
+    description:
+      'Map columns from existing order sheets, review row-by-row errors, and import cleanly with recorded import history.',
+  },
+  {
+    icon: Truck,
+    title: 'Fleet & Driver Directory',
+    description:
+      'Track vehicles, payload limits, and driver availability alongside current assignments across scheduled plans.',
+  },
+  {
+    icon: Scale,
+    title: 'Capacity-Checked Load Plans',
+    description:
+      'Move multi-stop runs from Draft to Ready, Dispatched, and Completed with live weight verification before departure.',
+  },
+  {
+    icon: Sparkles,
+    title: 'Recommendations & Optimizer',
+    description:
+      'Rank eligible trucks and drivers for selected stops or bin-pack orders by weight (capacity-based, not street-level routing).',
+  },
+  {
+    icon: CalendarClock,
+    title: 'Dispatch Board & Calendar',
+    description:
+      'View unassigned deliveries, active load status lanes, and a 7-day fleet schedule together with inline quick-assignment.',
+  },
+  {
+    icon: ShieldAlert,
+    title: 'Conflict & Exception Alerts',
+    description:
+      'Surface overlapping vehicle or driver assignments, overdue orders, and over-capacity plans before drivers roll out.',
+  },
+  {
+    icon: ClipboardList,
+    title: 'Customer Tracking Links',
+    description:
+      'Generate revocable, expiring tracking URLs showing dispatcher-posted progress milestones with zero customer login friction.',
   },
 ];
 
 const FIT_SEGMENTS = [
-  'Wholesale distributors delivering from a central warehouse or depot',
-  'Food, beverage, and cold-goods distributors managing daily multi-stop runs',
-  'Building material suppliers planning flatbed and box-truck payload weights',
-  'Industrial goods distributors moving away from spreadsheets and whiteboards',
+  'Wholesale distributors dispatching daily runs from a warehouse or central depot',
+  'Food, beverage, and cold-goods operators balancing weights across vans and reefer trucks',
+  'Building material suppliers loading flatbed and box trucks near payload capacity',
+  'Industrial supply teams replacing whiteboards, paper folders, and ad-hoc spreadsheets',
 ];
 
 const NOT_FIT_ITEMS = [
-  'Freight brokerage, carrier procurement, or load-board matching',
-  'GPS vehicle telematics, ELD hardware tracking, or live street-map routing',
-  'Driver mobile ePOD capture, automated billing/invoicing, or all-in-one ERP',
+  'Freight brokerage, external carrier bidding, or public load-board matching',
+  'Live GPS vehicle telematics, ELD compliance logs, or street-by-street map routing',
+  'Driver mobile ePOD apps, automated SMS/email blasts, or billing/ERP accounting',
+];
+
+const ACCESS_STEPS = [
+  {
+    step: '01',
+    title: 'Share your operation',
+    detail: 'Tell us your company name, fleet size range, and how you plan dispatch today (under 2 minutes).',
+  },
+  {
+    step: '02',
+    title: 'Manual fit review',
+    detail: 'We verify LoadFlow fits a depot-based private-fleet workflow before provisioning your workspace.',
+  },
+  {
+    step: '03',
+    title: 'Receive your invite link',
+    detail: 'Set up your owner login via a single-use invitation link and invite your dispatchers.',
+  },
 ];
 
 export function LandingPage({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
   return (
     <MarketingShell isAuthenticated={isAuthenticated}>
-      {/* Hero */}
-      <section className="border-b border-gray-200 bg-gradient-to-b from-gray-50 to-white">
-        <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-24">
-          <div className="lg:col-span-6">
-            <span className="inline-flex items-center gap-2 rounded-full border border-primary-200 bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700">
+      {/* 1. Editorial Hero & Full-Width Interactive Product Stage */}
+      <section className="bg-editorial-bg pb-20 pt-14 sm:pb-24 sm:pt-20 lg:pb-28 lg:pt-24">
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <div className="mx-auto max-w-3xl text-center">
+            <p className="inline-flex items-center gap-2 rounded-full border border-editorial-border bg-white px-3.5 py-1 font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-editorial-muted shadow-2xs">
+              <span className="h-1.5 w-1.5 rounded-full bg-primary-600" aria-hidden />
               Private Preview · Invite-Only Access
-            </span>
-            <h1 className="mt-5 text-4xl font-semibold tracking-tight text-gray-900 sm:text-5xl">
-              {siteConfig.tagline}
-            </h1>
-            <p className="mt-4 max-w-xl text-base leading-relaxed text-gray-600 sm:text-lg">
-              {siteConfig.description}
-            </p>
-            <p className="mt-3 text-sm text-gray-500">
-              Built for small and mid-sized distributors operating their own delivery vehicles from a depot.
             </p>
 
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link href="/request-access" className={buttonClasses('primary', 'lg')}>
+            <h1 className="mt-6 text-[40px] font-semibold tracking-[-0.035em] leading-[1.06] text-editorial-ink sm:text-[54px] lg:text-[64px]">
+              {siteConfig.tagline}
+            </h1>
+
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-editorial-muted sm:text-[18px]">
+              Plan vehicle loads by weight, coordinate daily dispatch, catch truck or driver
+              conflicts early, and share customer tracking links — built for small and mid-sized
+              distributors running their own delivery fleet from a depot.
+            </p>
+
+            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+              <Link
+                href="/request-access"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0b1220] px-6 text-sm font-medium text-white shadow-sm transition-colors duration-150 hover:bg-[#192338] sm:w-auto"
+              >
                 Request access
                 <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
-              <a href="/api/demo" className={buttonClasses('secondary', 'lg')}>
-                Explore demo
+              <a
+                href="/api/demo"
+                className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-editorial-border-strong bg-white px-6 text-sm font-medium text-editorial-ink shadow-2xs transition-colors duration-150 hover:bg-editorial-subtle sm:w-auto"
+              >
+                Explore live demo
               </a>
-              <Link href={isAuthenticated ? '/dashboard' : '/login'} className={buttonClasses('ghost', 'lg')}>
-                {isAuthenticated ? 'Open dashboard' : 'Sign in'}
-              </Link>
             </div>
-            <p className="mt-3 text-xs text-gray-500">
-              Try the interactive demo workspace immediately, or request access for your company.
-            </p>
-          </div>
 
-          <div className="lg:col-span-6">
-            <DispatchBoardPreview />
-          </div>
-        </div>
-      </section>
-
-      {/* Problems solved */}
-      <section className="border-b border-gray-200 bg-white py-16 lg:py-20">
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">
-              Why operators adopt LoadFlow
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl">
-              Replace disconnected dispatch sheets with one operational view
-            </h2>
-          </div>
-
-          <div className="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            {PROBLEMS.map((problem) => (
-              <div
-                key={problem.title}
-                className="rounded-xl border border-gray-200 bg-gray-50/50 p-5"
+            <p className="mt-4 text-xs text-editorial-muted">
+              No signup required for the interactive demo.{' '}
+              <Link
+                href={isAuthenticated ? '/dashboard' : '/login'}
+                className="font-medium text-editorial-ink underline decoration-editorial-border-strong underline-offset-4 transition-colors hover:decoration-editorial-ink"
               >
-                <h3 className="text-sm font-semibold text-gray-900">{problem.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-gray-600">{problem.description}</p>
-              </div>
-            ))}
+                {isAuthenticated ? 'Open your dashboard' : 'Sign in to an existing workspace'}
+              </Link>
+              .
+            </p>
+          </div>
+
+          <div className="mt-14 sm:mt-16">
+            <ProductShowcase />
           </div>
         </div>
       </section>
 
-      {/* Capabilities */}
-      <section id="features" className="scroll-mt-20 border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">
-              Product capabilities
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl">
-              Focused on intake, weight-based load planning, dispatch, and visibility
-            </h2>
-            <p className="mt-3 text-base text-gray-600">
-              Every capability below is active inside the LoadFlow workspace today.
-            </p>
+      {/* 2. Operational Problem — Asymmetric Editorial Split (Zero Cards) */}
+      <section className="border-y border-editorial-border bg-white py-20 lg:py-28">
+        <div className="mx-auto grid max-w-6xl gap-12 px-5 lg:grid-cols-12 lg:gap-16 lg:px-8">
+          <div className="lg:col-span-5">
+            <div className="lg:sticky lg:top-24">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary-700">
+                The problem
+              </p>
+              <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-editorial-ink sm:text-[36px]">
+                Dispatch breaks down when orders live in three places at once.
+              </h2>
+              <p className="mt-4 text-base leading-relaxed text-editorial-muted">
+                Most regional distributors do not need an enterprise logistics suite. They need
+                one dependable workspace where order weights, trucks, and daily schedules agree.
+              </p>
+            </div>
           </div>
 
-          <div className="mt-12 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {CAPABILITIES.map((cap) => (
-              <div
-                key={cap.title}
-                className="rounded-xl border border-gray-200 bg-white p-5 shadow-2xs"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-700">
-                  <cap.icon className="h-4 w-4" aria-hidden />
-                </div>
-                <h3 className="mt-4 text-sm font-semibold text-gray-900">{cap.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-gray-600">{cap.description}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* How it works */}
-      <section id="how-it-works" className="scroll-mt-20 border-b border-gray-200 bg-white py-16 lg:py-24">
-        <div className="mx-auto max-w-6xl px-5 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">
-              Daily operational workflow
-            </p>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl">
-              From order intake to dispatched runs and customer tracking
-            </h2>
-          </div>
-
-          <div className="mt-12 grid gap-10 lg:grid-cols-12 lg:items-start">
-            <ol className="space-y-6 lg:col-span-6">
-              {WORKFLOW_STEPS.map((item) => (
+          <div className="lg:col-span-7">
+            <ol className="divide-y divide-editorial-border border-y border-editorial-border">
+              {PROBLEMS.map((problem) => (
                 <li
-                  key={item.step}
-                  className="flex gap-4 rounded-xl border border-gray-200 bg-gray-50/40 p-5"
+                  key={problem.number}
+                  className="grid gap-3 py-7 sm:grid-cols-[52px_1fr] sm:gap-6 first:pt-6 last:pb-6"
                 >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary-600 text-xs font-semibold text-white">
-                    {item.step}
+                  <span className="font-mono text-xs font-medium tracking-wider text-editorial-muted">
+                    {problem.number}
                   </span>
                   <div>
-                    <h3 className="text-sm font-semibold text-gray-900">{item.title}</h3>
-                    <p className="mt-1 text-sm leading-relaxed text-gray-600">{item.description}</p>
+                    <h3 className="text-base font-semibold tracking-tight text-editorial-ink">
+                      {problem.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-relaxed text-editorial-muted">
+                      {problem.description}
+                    </p>
                   </div>
                 </li>
               ))}
             </ol>
-
-            <div className="space-y-6 lg:col-span-6">
-              <LoadPlanPreview />
-              <TrackingPagePreview />
-            </div>
           </div>
         </div>
       </section>
 
-      {/* Who it's for */}
-      <section id="who-its-for" className="scroll-mt-20 border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
+      {/* 3. How It Works — Connected Horizontal Step Rail + Product Previews */}
+      <section id="how-it-works" className="scroll-mt-20 bg-editorial-bg py-20 lg:py-28">
         <div className="mx-auto max-w-6xl px-5 lg:px-8">
-          <div className="grid gap-8 lg:grid-cols-2">
-            <div className="rounded-xl border border-gray-200 bg-white p-7">
-              <div className="flex items-center gap-2 text-primary-700">
-                <Building2 className="h-4 w-4" aria-hidden />
-                <span className="text-xs font-semibold uppercase tracking-wider">Best fit</span>
-              </div>
-              <h2 className="mt-3 text-xl font-semibold text-gray-900">
-                Built for depot-based distributors running their own vehicles
-              </h2>
-              <p className="mt-2 text-sm text-gray-600">
-                Especially helpful for small and mid-sized teams coordinating roughly 3–30 delivery
-                vehicles (without artificial fleet-size limits).
+          <div className="max-w-2xl">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary-700">
+              How LoadFlow works
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-editorial-ink sm:text-[36px]">
+              From morning orders to dispatched trucks in four plain steps.
+            </h2>
+            <p className="mt-3 text-base leading-relaxed text-editorial-muted">
+              Every run follows the same clear progression, so new dispatchers pick it up in minutes.
+            </p>
+          </div>
+
+          <ol className="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            {WORKFLOW_STEPS.map((item) => (
+              <li
+                key={item.step}
+                className="border-t-2 border-editorial-border-strong pt-5 transition-colors duration-150 hover:border-primary-600"
+              >
+                <span className="font-mono text-xs font-medium text-primary-700">
+                  STEP {item.step}
+                </span>
+                <h3 className="mt-2.5 text-base font-semibold tracking-tight text-editorial-ink">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-editorial-muted">
+                  {item.description}
+                </p>
+              </li>
+            ))}
+          </ol>
+
+          <div className="mt-14 grid gap-6 lg:grid-cols-2">
+            <LoadPlanPreview />
+            <TrackingPagePreview />
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Capabilities — Architectural Hairline Specification Grid */}
+      <section
+        id="features"
+        className="scroll-mt-20 border-y border-editorial-border bg-white py-20 lg:py-28"
+      >
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-end">
+            <div className="lg:col-span-7">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary-700">
+                What is built today
               </p>
-              <ul className="mt-5 space-y-3">
+              <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-editorial-ink sm:text-[36px]">
+                Focused on intake, weight-based load planning, dispatch, and visibility.
+              </h2>
+            </div>
+            <p className="text-sm leading-relaxed text-editorial-muted lg:col-span-5">
+              Every capability below runs inside the live LoadFlow workspace today — no roadmap
+              placeholders or simulated analytics.
+            </p>
+          </div>
+
+          <div className="mt-12 grid border-t border-l border-editorial-border sm:grid-cols-2 lg:grid-cols-4">
+            {CAPABILITIES.map((cap) => (
+              <div
+                key={cap.title}
+                className="border-r border-b border-editorial-border p-6 transition-colors duration-150 hover:bg-editorial-subtle/40 lg:p-7"
+              >
+                <cap.icon className="h-5 w-5 text-editorial-ink" strokeWidth={1.75} aria-hidden />
+                <h3 className="mt-5 text-[15px] font-semibold tracking-tight text-editorial-ink">
+                  {cap.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-editorial-muted">
+                  {cap.description}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* 5. Who It's For & Honest Scope Contrast */}
+      <section id="who-its-for" className="scroll-mt-20 bg-editorial-bg py-20 lg:py-28">
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <div className="max-w-2xl">
+            <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary-700">
+              Audience &amp; scope
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-editorial-ink sm:text-[36px]">
+              Know upfront if LoadFlow fits your operation.
+            </h2>
+          </div>
+
+          <div className="mt-12 grid gap-6 lg:grid-cols-12">
+            <div className="rounded-2xl border border-editorial-border bg-white p-8 shadow-[0_12px_32px_-20px_rgba(18,21,28,0.12)] lg:col-span-7 lg:p-10">
+              <div className="flex items-center gap-2 text-editorial-ink">
+                <Building2 className="h-4 w-4 text-primary-700" aria-hidden />
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-primary-700">
+                  Best fit
+                </span>
+              </div>
+              <h3 className="mt-3 text-xl font-semibold tracking-tight text-editorial-ink sm:text-2xl">
+                Built for depot-based distributors operating their own delivery vehicles
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-editorial-muted">
+                Especially helpful for small and mid-sized teams coordinating roughly 3–30 vans,
+                box trucks, or flatbeds from a central yard — with no artificial fleet limits.
+              </p>
+
+              <ul className="mt-7 space-y-3.5 border-t border-editorial-border pt-6">
                 {FIT_SEGMENTS.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-gray-700">
+                  <li key={item} className="flex items-start gap-3 text-sm text-editorial-ink">
                     <Check className="mt-0.5 h-4 w-4 shrink-0 text-success-600" aria-hidden />
                     <span>{item}</span>
                   </li>
@@ -302,22 +376,25 @@ export function LandingPage({ isAuthenticated = false }: { isAuthenticated?: boo
               </ul>
             </div>
 
-            <div className="rounded-xl border border-gray-200 bg-white p-7">
-              <div className="flex items-center gap-2 text-gray-600">
-                <ShieldAlert className="h-4 w-4" aria-hidden />
-                <span className="text-xs font-semibold uppercase tracking-wider">Scope clarity</span>
+            <div className="rounded-2xl border border-editorial-border bg-editorial-subtle/85 p-8 lg:col-span-5 lg:p-10">
+              <div className="flex items-center gap-2">
+                <ShieldAlert className="h-4 w-4 text-editorial-muted" aria-hidden />
+                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-editorial-muted">
+                  Out of scope today
+                </span>
               </div>
-              <h2 className="mt-3 text-xl font-semibold text-gray-900">
-                What LoadFlow intentionally is not
-              </h2>
-              <p className="mt-2 text-sm text-gray-600">
-                LoadFlow focuses on dispatch and load planning rather than trying to be an
-                all-in-one logistics ERP. Today it does not include:
+              <h3 className="mt-3 text-xl font-semibold tracking-tight text-editorial-ink">
+                What LoadFlow intentionally skips
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-editorial-muted">
+                LoadFlow stays focused on load planning and dispatch control rather than bloating
+                into an all-in-one ERP. Today it does not include:
               </p>
-              <ul className="mt-5 space-y-3">
+
+              <ul className="mt-7 space-y-3.5 border-t border-editorial-border pt-6">
                 {NOT_FIT_ITEMS.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-gray-600">
-                    <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
+                  <li key={item} className="flex items-start gap-3 text-sm text-editorial-muted">
+                    <Minus className="mt-0.5 h-4 w-4 shrink-0 text-gray-400" aria-hidden />
                     <span>{item}</span>
                   </li>
                 ))}
@@ -327,28 +404,60 @@ export function LandingPage({ isAuthenticated = false }: { isAuthenticated?: boo
         </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="bg-white py-16 lg:py-20">
-        <div className="mx-auto max-w-4xl px-5 text-center lg:px-8">
-          <h2 className="text-2xl font-semibold tracking-tight text-gray-900 sm:text-3xl">
-            See whether LoadFlow fits your dispatch operation
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-base text-gray-600">
-            Explore the interactive demo workspace on your own, or request private preview access
-            to get a dedicated company workspace for your team.
-          </p>
-          <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href="/request-access" className={buttonClasses('primary', 'lg')}>
-              Request access
-              <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
-            <a href="/api/demo" className={buttonClasses('secondary', 'lg')}>
-              Explore demo
-            </a>
+      {/* 6. Final CTA & Onboarding Clarity */}
+      <section className="bg-editorial-bg pb-20 lg:pb-24">
+        <div className="mx-auto max-w-6xl px-5 lg:px-8">
+          <div className="overflow-hidden rounded-3xl bg-[#0b1220] px-6 py-12 text-white shadow-[0_24px_60px_-24px_rgba(11,18,32,0.4)] sm:px-10 sm:py-14 lg:grid lg:grid-cols-12 lg:items-center lg:gap-12 lg:px-14 lg:py-16">
+            <div className="lg:col-span-7">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-primary-300">
+                Get started
+              </p>
+              <h2 className="mt-3 text-3xl font-semibold tracking-[-0.025em] leading-[1.15] text-white sm:text-4xl">
+                Try the workspace yourself, or apply for a private company account.
+              </h2>
+              <p className="mt-4 max-w-xl text-base leading-relaxed text-gray-300">
+                Explore real sample trucks, orders, and load plans inside the shared demo
+                environment right away — or request private preview access for your team.
+              </p>
+
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  href="/request-access"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-white px-6 text-sm font-medium text-[#0b1220] shadow-xs transition-colors duration-150 hover:bg-gray-100"
+                >
+                  Request access
+                  <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+                <a
+                  href="/api/demo"
+                  className="inline-flex h-11 items-center justify-center rounded-lg border border-white/20 bg-white/[0.06] px-6 text-sm font-medium text-white transition-colors duration-150 hover:bg-white/[0.12]"
+                >
+                  Explore demo
+                </a>
+              </div>
+            </div>
+
+            <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.04] p-6 lg:col-span-5 lg:mt-0">
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.12em] text-gray-300">
+                What happens after clicking Request access
+              </p>
+              <ol className="mt-4 space-y-4">
+                {ACCESS_STEPS.map((item) => (
+                  <li key={item.step} className="flex items-start gap-3">
+                    <span className="mt-0.5 font-mono text-xs font-medium text-primary-300">
+                      {item.step}
+                    </span>
+                    <div>
+                      <p className="text-sm font-medium text-white">{item.title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-gray-400">
+                        {item.detail}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </div>
-          <p className="mt-4 text-xs text-gray-500">
-            New organizations are provisioned selectively by invitation during private preview.
-          </p>
         </div>
       </section>
     </MarketingShell>

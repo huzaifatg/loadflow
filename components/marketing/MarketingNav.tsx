@@ -4,7 +4,6 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { BoxesIcon, Menu, X } from 'lucide-react';
-import { buttonClasses } from '@/components/ui/Button';
 
 const NAV_LINKS = [
   { label: 'Features', href: '/#features', anchorId: 'features' },
@@ -33,43 +32,54 @@ export function MarketingNav({ isAuthenticated = false }: { isAuthenticated?: bo
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-gray-200/80 bg-white/90 backdrop-blur">
+    <header className="sticky top-0 z-40 border-b border-editorial-border/90 bg-editorial-bg/92 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5 lg:px-8">
-        <Link href="/" className="flex items-center gap-2" aria-label="LoadFlow home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary-600 text-white">
+        <Link href="/" className="group flex items-center gap-2.5" aria-label="LoadFlow home">
+          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#0b1220] text-white shadow-xs transition-colors duration-150 group-hover:bg-primary-600">
             <BoxesIcon className="h-4 w-4" aria-hidden />
           </span>
-          <span className="text-base font-semibold tracking-tight text-gray-900">LoadFlow</span>
+          <span className="text-[15px] font-semibold tracking-[-0.02em] text-editorial-ink">
+            LoadFlow
+          </span>
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Main">
+        <nav className="hidden items-center gap-5 md:flex lg:gap-7" aria-label="Main">
           {NAV_LINKS.map((link) => (
             <Link
               key={link.href}
               href={link.href}
               onClick={(e) => handleNavClick(e, link)}
-              className="text-sm text-gray-600 transition-colors hover:text-gray-900"
+              className="whitespace-nowrap text-[13.5px] font-medium text-editorial-muted transition-colors duration-150 hover:text-editorial-ink"
             >
               {link.label}
             </Link>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
-          <Link href={isAuthenticated ? '/dashboard' : '/login'} className={buttonClasses('ghost', 'md')}>
+        <div className="hidden items-center gap-2 md:flex lg:gap-2.5">
+          <Link
+            href={isAuthenticated ? '/dashboard' : '/login'}
+            className="whitespace-nowrap rounded-lg px-2 py-1.5 text-[13.5px] font-medium text-editorial-muted transition-colors duration-150 hover:text-editorial-ink lg:px-2.5"
+          >
             {isAuthenticated ? 'Open Dashboard' : 'Sign in'}
           </Link>
-          <a href="/api/demo" className={buttonClasses('secondary', 'md')}>
+          <a
+            href="/api/demo"
+            className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg border border-editorial-border-strong bg-white px-3 text-[13.5px] font-medium text-editorial-ink shadow-2xs transition-colors duration-150 hover:bg-editorial-subtle lg:px-3.5"
+          >
             Explore demo
           </a>
-          <Link href="/request-access" className={buttonClasses('primary', 'md')}>
+          <Link
+            href="/request-access"
+            className="inline-flex h-9 items-center justify-center whitespace-nowrap rounded-lg bg-[#0b1220] px-3.5 text-[13.5px] font-medium text-white shadow-xs transition-colors duration-150 hover:bg-[#192338] lg:px-4"
+          >
             Request access
           </Link>
         </div>
 
         <button
           type="button"
-          className="rounded-lg p-2 text-gray-600 hover:bg-gray-100 md:hidden"
+          className="rounded-lg p-2 text-editorial-muted transition-colors duration-150 hover:bg-editorial-subtle hover:text-editorial-ink md:hidden"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
@@ -79,34 +89,37 @@ export function MarketingNav({ isAuthenticated = false }: { isAuthenticated?: bo
       </div>
 
       {open && (
-        <div className="border-t border-gray-200 bg-white px-5 py-4 md:hidden">
+        <div className="border-t border-editorial-border bg-editorial-bg px-5 py-5 md:hidden">
           <nav className="flex flex-col gap-1" aria-label="Mobile">
             {NAV_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
                 onClick={(e) => handleNavClick(e, link)}
-                className="rounded-md px-2 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                className="rounded-lg px-2.5 py-2.5 text-sm font-medium text-editorial-ink transition-colors hover:bg-editorial-subtle"
               >
                 {link.label}
               </Link>
             ))}
           </nav>
-          <div className="mt-3 grid gap-2 border-t border-gray-100 pt-3">
+          <div className="mt-4 grid gap-2.5 border-t border-editorial-border pt-4">
             <Link
               href="/request-access"
               onClick={() => setOpen(false)}
-              className={buttonClasses('primary', 'lg', 'w-full')}
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg bg-[#0b1220] px-4 text-sm font-medium text-white shadow-xs transition-colors hover:bg-[#192338]"
             >
               Request access
             </Link>
-            <a href="/api/demo" className={buttonClasses('secondary', 'lg', 'w-full')}>
+            <a
+              href="/api/demo"
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg border border-editorial-border-strong bg-white px-4 text-sm font-medium text-editorial-ink shadow-2xs transition-colors hover:bg-editorial-subtle"
+            >
               Explore demo
             </a>
             <Link
               href={isAuthenticated ? '/dashboard' : '/login'}
               onClick={() => setOpen(false)}
-              className={buttonClasses('ghost', 'lg', 'w-full')}
+              className="inline-flex h-10 w-full items-center justify-center rounded-lg px-4 text-sm font-medium text-editorial-muted transition-colors hover:bg-editorial-subtle hover:text-editorial-ink"
             >
               {isAuthenticated ? 'Open Dashboard' : 'Sign in'}
             </Link>
