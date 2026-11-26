@@ -1,35 +1,36 @@
 import { redirect } from 'next/navigation';
 import { DashboardLayoutShell } from '@/components/layout/DashboardLayoutShell';
-import { getAuthContext, getCurrentUser } from '@/lib/auth';
+import { getWorkspaceAccessState } from '@/lib/auth';
 
 export default async function DashboardLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getCurrentUser();
-  if (!user) {
+  const access = await getWorkspaceAccessState();
+
+  if (access.status === 'unauthenticated') {
     redirect('/login');
   }
-
-  let auth = null;
-  try {
-    auth = await getAuthContext();
-  } catch (err) {
-    console.error('Failed to fetch company for identity', err);
+  if (access.status === 'no_workspace') {
+    redirect('/workspace-unavailable?reason=uninvited');
   }
-  const company = auth?.company ?? null;
+  if (access.status === 'subscription_inactive') {
+    redirect('/workspace-unavailable?reason=inactive');
+  }
 
-  let name = company?.fullName || '';
+  const { auth } = access;
+  const { company } = auth;
+
+  let name = company.fullName || '';
   if (!name) {
-    const emailPrefix = user.email ? user.email.split('@')[0] : 'User';
+    const emailPrefix = auth.email ? auth.email.split('@')[0] : 'User';
     name = emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1);
   }
 
   const initial = name.charAt(0).toUpperCase();
-  const email = user.email || 'user@loadflow.app';
-  const companyName =
-    company?.displayName || company?.name || 'LoadFlow Workspace';
+  const email = auth.email || 'user@loadflow.app';
+  const companyName = company.displayName || company.name || 'LoadFlow Workspace';
 
   return (
     <DashboardLayoutShell
@@ -37,8 +38,8 @@ export default async function DashboardLayout({
       userEmail={email}
       userInitial={initial}
       companyName={companyName}
-      isDemo={auth?.isDemo ?? false}
-      isPlatformAdmin={auth?.isPlatformAdmin ?? false}
+      isDemo={auth.isDemo}
+      isPlatformAdmin={auth.isPlatformAdmin}
     >
       {children}
     </DashboardLayoutShell>

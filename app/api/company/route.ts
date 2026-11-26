@@ -1,53 +1,88 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthContext } from '@/lib/auth';
-import { unauthorizedResponse } from '@/lib/security';
+import { forbiddenResponse, unauthorizedResponse } from '@/lib/security';
 import { demoRestrictionResponse } from '@/lib/security/demo';
+import { canManageBilling, canManageCompanySettings } from '@/lib/security/roles';
 import { revalidatePath } from 'next/cache';
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function PATCH(request: NextRequest) {
   try {
     const auth = await getAuthContext();
     if (!auth) return unauthorizedResponse();
     if (auth.isDemo) return demoRestrictionResponse('Editing company settings');
-    
-    const company = auth.company;
-    const body = await request.json();
 
-    if (!body.name?.trim()) {
+    if (!canManageCompanySettings(auth.role)) {
+      return forbiddenResponse('Only company owners or admins can update company settings.');
+    }
+
+    const company = auth.company;
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json(
+        { data: null, error: { message: 'Invalid JSON request body.' } },
+        { status: 400 }
+      );
+    }
+
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!name) {
       return NextResponse.json(
         { data: null, error: { message: 'Company name is required' } },
         { status: 400 }
       );
     }
 
-    const dataPayload = {
-      name: body.name.trim(),
-      timezone: body.timezone,
-      units: body.units,
-      emailNotifications: body.emailNotifications,
-      dispatchAlerts: body.dispatchAlerts,
-      weeklyReport: body.weeklyReport,
-      fullName: body.fullName,
-      displayName: body.displayName,
-      phone: body.phone,
-    };
-
-    let updatedCompany;
-    if (!company) {
-      updatedCompany = await prisma.company.create({
-        data: dataPayload,
-      });
-    } else {
-      updatedCompany = await prisma.company.update({
-        where: { id: company.id },
-        data: dataPayload,
-      });
+    let billingEmailUpdate: string | null | undefined = undefined;
+    if (body.billingEmail !== undefined) {
+      if (!canManageBilling(auth.role)) {
+        return forbiddenResponse('Only the company owner can update billing settings.');
+      }
+      if (body.billingEmail === null || body.billingEmail === '') {
+        billingEmailUpdate = null;
+      } else if (typeof body.billingEmail === 'string') {
+        const trimmed = body.billingEmail.trim().toLowerCase();
+        if (!EMAIL_REGEX.test(trimmed) || trimmed.length > 254) {
+          return NextResponse.json(
+            { data: null, error: { message: 'Billing email must be a valid email address.' } },
+            { status: 400 }
+          );
+        }
+        billingEmailUpdate = trimmed;
+      } else {
+        return NextResponse.json(
+          { data: null, error: { message: 'Invalid billing email value.' } },
+          { status: 400 }
+        );
+      }
     }
 
-    // Revalidate paths that depend on company data
+    const updatedCompany = await prisma.company.update({
+      where: { id: company.id },
+      data: {
+        name,
+        ...(typeof body.timezone === 'string' ? { timezone: body.timezone } : {}),
+        ...(typeof body.units === 'string' ? { units: body.units } : {}),
+        ...(typeof body.emailNotifications === 'boolean'
+          ? { emailNotifications: body.emailNotifications }
+          : {}),
+        ...(typeof body.dispatchAlerts === 'boolean'
+          ? { dispatchAlerts: body.dispatchAlerts }
+          : {}),
+        ...(typeof body.weeklyReport === 'boolean'
+          ? { weeklyReport: body.weeklyReport }
+          : {}),
+        ...(typeof body.fullName === 'string' ? { fullName: body.fullName.trim() } : {}),
+        ...(typeof body.displayName === 'string' ? { displayName: body.displayName.trim() } : {}),
+        ...(typeof body.phone === 'string' ? { phone: body.phone.trim() } : {}),
+        ...(billingEmailUpdate !== undefined ? { billingEmail: billingEmailUpdate } : {}),
+      },
+    });
+
     revalidatePath('/settings');
-    revalidatePath('/', 'layout'); // revalidate entire dashboard layout if needed
+    revalidatePath('/', 'layout');
 
     return NextResponse.json({ data: updatedCompany, error: null }, { status: 200 });
   } catch (error) {
