@@ -93,6 +93,21 @@ describe('Sprint 20 — Invite-Only Provisioning & Subscription Access Gate', ()
     }
   });
 
+  it('returns service_error instead of unauthenticated when DB workspace lookup throws', async () => {
+    const failingDb: WorkspaceLookupDb = {
+      companyMember: {
+        findFirst: async () => {
+          throw new Error('The column companies.is_demo does not exist');
+        },
+      },
+    };
+    const res = await resolveWorkspaceAccess(failingDb, {
+      id: '20000000-0000-4000-8000-000000000001',
+      email: 'user@northwind.example',
+    });
+    assert.equal(res.status, 'service_error');
+  });
+
   it('keeps public commercial/auth pages public and operational routes protected', () => {
     assert.equal(isPublicRoute('/'), true);
     assert.equal(isPublicRoute('/request-access'), true);

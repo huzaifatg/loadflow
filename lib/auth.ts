@@ -2,6 +2,7 @@
 // Enforces invite-only company access at the backend:
 //   - Authenticated users without a CompanyMember record are NEVER auto-provisioned.
 //   - Companies with SUSPENDED or CANCELED subscriptionStatus are gated cleanly.
+//   - Schema/DB errors return `service_error` rather than masquerading as unauthenticated.
 
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
@@ -32,6 +33,7 @@ export type WorkspaceAccessState =
       role: Role;
       isPlatformAdmin: boolean;
     }
+  | { status: 'service_error'; userId: string; email: string; isPlatformAdmin: boolean }
   | { status: 'active'; auth: AuthContext };
 
 export interface WorkspaceLookupDb {
@@ -58,10 +60,21 @@ export async function resolveWorkspaceAccess(
   const email = user.email || '';
   const isPlatformAdmin = isPlatformAdminEmail(email);
 
-  const member = await db.companyMember.findFirst({
-    where: { userId: user.id },
-    include: { company: true },
-  });
+  let member: { id: string; role: Role; company: Company | null } | null = null;
+  try {
+    member = await db.companyMember.findFirst({
+      where: { userId: user.id },
+      include: { company: true },
+    });
+  } catch (err) {
+    console.error('[resolveWorkspaceAccess] Workspace lookup failed:', err);
+    return {
+      status: 'service_error',
+      userId: user.id,
+      email,
+      isPlatformAdmin,
+    };
+  }
 
   if (!member?.company) {
     return {
@@ -129,7 +142,7 @@ export const getWorkspaceAccessState = cache(async (): Promise<WorkspaceAccessSt
 
 /**
  * Authenticate the current request and return an active AuthContext.
- * Returns null if unauthenticated, uninvited (no membership), or workspace subscription is inactive.
+ * Returns null if unauthenticated, uninvited, subscription-inactive, or DB lookup errored.
  */
 export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
   const access = await getWorkspaceAccessState();

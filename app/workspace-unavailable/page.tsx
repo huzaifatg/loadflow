@@ -15,6 +15,20 @@ export default async function WorkspaceUnavailablePage({
 
   const isInactive =
     reason === 'inactive' || access.status === 'subscription_inactive';
+  const isSetupError =
+    reason === 'setup' || access.status === 'service_error';
+
+  const heading = isSetupError
+    ? 'Workspace Setup Pending'
+    : isInactive
+      ? 'Workspace Access Paused'
+      : 'Invitation Required';
+
+  const description = isSetupError
+    ? 'We could not load your workspace because the database schema or workspace configuration is temporarily unavailable. Please try again shortly or contact LoadFlow support.'
+    : isInactive
+      ? 'Your company workspace subscription is currently suspended or canceled. Contact your company owner or LoadFlow support to restore workspace access.'
+      : 'Your account is signed in, but it does not belong to an active LoadFlow company workspace yet. New workspaces and team seats are provisioned exclusively by invitation.';
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 px-4 py-12">
@@ -30,7 +44,7 @@ export default async function WorkspaceUnavailablePage({
 
         <div className="rounded-2xl border border-white/10 bg-white p-8 text-center shadow-2xl shadow-black/20">
           <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full bg-amber-50">
-            {isInactive ? (
+            {isInactive || isSetupError ? (
               <ShieldAlert className="h-7 w-7 text-amber-600" />
             ) : (
               <Lock className="h-7 w-7 text-slate-600" />
@@ -38,24 +52,22 @@ export default async function WorkspaceUnavailablePage({
           </div>
 
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            {isInactive ? 'Workspace Access Paused' : 'Invitation Required'}
+            {heading}
           </h1>
 
           <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
-            {isInactive
-              ? 'Your company workspace subscription is currently suspended or canceled. Contact your company owner or LoadFlow support to restore workspace access.'
-              : 'Your account is signed in, but it does not belong to an active LoadFlow company workspace yet. New workspaces and team seats are provisioned exclusively by invitation.'}
+            {description}
           </p>
 
           <div className="mt-7 space-y-3">
-            {!isInactive && (
+            {!isInactive && !isSetupError && (
               <Link href="/request-access" className={buttonClasses('primary', 'lg', 'w-full')}>
                 Request Workspace Access
               </Link>
             )}
-            <a href="/api/demo" className={buttonClasses('secondary', 'lg', 'w-full')}>
-              Explore Demo Workspace
-            </a>
+            <Link href="/" className={buttonClasses('secondary', 'lg', 'w-full')}>
+              Back to Home
+            </Link>
             <Link href="/contact" className={buttonClasses('ghost', 'lg', 'w-full')}>
               Contact LoadFlow
             </Link>

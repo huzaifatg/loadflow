@@ -7,10 +7,11 @@ const COLUMNS = [
   {
     title: 'Product',
     links: [
-      { label: 'Capabilities', href: '/#product' },
-      { label: 'How it works', href: '/#how-it-works' },
-      { label: 'Who it’s for', href: '/#who-its-for' },
-      { label: 'Explore demo', href: '/api/demo', external: true },
+      { label: 'Home', href: '/' },
+      { label: 'Features', href: '/#features' },
+      { label: 'How It Works', href: '/#how-it-works' },
+      { label: 'Who It’s For', href: '/#who-its-for' },
+      { label: 'Explore Demo', href: '/api/demo', external: true },
     ],
   },
   {

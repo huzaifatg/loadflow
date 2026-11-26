@@ -137,9 +137,9 @@ const NOT_FIT_ITEMS = [
   'Driver mobile ePOD capture, automated billing/invoicing, or all-in-one ERP',
 ];
 
-export function LandingPage() {
+export function LandingPage({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
   return (
-    <MarketingShell>
+    <MarketingShell isAuthenticated={isAuthenticated}>
       {/* Hero */}
       <section className="border-b border-gray-200 bg-gradient-to-b from-gray-50 to-white">
         <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 lg:grid-cols-12 lg:items-center lg:px-8 lg:py-24">
@@ -165,8 +165,8 @@ export function LandingPage() {
               <a href="/api/demo" className={buttonClasses('secondary', 'lg')}>
                 Explore demo
               </a>
-              <Link href="/login" className={buttonClasses('ghost', 'lg')}>
-                Sign in
+              <Link href={isAuthenticated ? '/dashboard' : '/login'} className={buttonClasses('ghost', 'lg')}>
+                {isAuthenticated ? 'Open dashboard' : 'Sign in'}
               </Link>
             </div>
             <p className="mt-3 text-xs text-gray-500">
@@ -207,7 +207,7 @@ export function LandingPage() {
       </section>
 
       {/* Capabilities */}
-      <section id="product" className="border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
+      <section id="features" className="scroll-mt-20 border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
         <div className="mx-auto max-w-6xl px-5 lg:px-8">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">
@@ -239,7 +239,7 @@ export function LandingPage() {
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="border-b border-gray-200 bg-white py-16 lg:py-24">
+      <section id="how-it-works" className="scroll-mt-20 border-b border-gray-200 bg-white py-16 lg:py-24">
         <div className="mx-auto max-w-6xl px-5 lg:px-8">
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-wider text-primary-700">
@@ -277,7 +277,7 @@ export function LandingPage() {
       </section>
 
       {/* Who it's for */}
-      <section id="who-its-for" className="border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
+      <section id="who-its-for" className="scroll-mt-20 border-b border-gray-200 bg-gray-50 py-16 lg:py-24">
         <div className="mx-auto max-w-6xl px-5 lg:px-8">
           <div className="grid gap-8 lg:grid-cols-2">
             <div className="rounded-xl border border-gray-200 bg-white p-7">

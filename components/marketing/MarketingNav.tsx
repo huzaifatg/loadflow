@@ -2,18 +2,35 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { BoxesIcon, Menu, X } from 'lucide-react';
 import { buttonClasses } from '@/components/ui/Button';
 
 const NAV_LINKS = [
-  { label: 'Product', href: '/#product' },
-  { label: 'How it works', href: '/#how-it-works' },
-  { label: 'Who it’s for', href: '/#who-its-for' },
+  { label: 'Features', href: '/#features', anchorId: 'features' },
+  { label: 'How It Works', href: '/#how-it-works', anchorId: 'how-it-works' },
+  { label: 'Who It’s For', href: '/#who-its-for', anchorId: 'who-its-for' },
   { label: 'Contact', href: '/contact' },
 ];
 
-export function MarketingNav() {
+export function MarketingNav({ isAuthenticated = false }: { isAuthenticated?: boolean }) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+
+  function handleNavClick(
+    e: React.MouseEvent<HTMLAnchorElement>,
+    link: (typeof NAV_LINKS)[number]
+  ) {
+    setOpen(false);
+    if (link.anchorId && pathname === '/') {
+      const target = document.getElementById(link.anchorId);
+      if (target) {
+        e.preventDefault();
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        window.history.replaceState(null, '', `/#${link.anchorId}`);
+      }
+    }
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-gray-200/80 bg-white/90 backdrop-blur">
@@ -30,6 +47,7 @@ export function MarketingNav() {
             <Link
               key={link.href}
               href={link.href}
+              onClick={(e) => handleNavClick(e, link)}
               className="text-sm text-gray-600 transition-colors hover:text-gray-900"
             >
               {link.label}
@@ -38,8 +56,8 @@ export function MarketingNav() {
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
-          <Link href="/login" className={buttonClasses('ghost', 'md')}>
-            Sign in
+          <Link href={isAuthenticated ? '/dashboard' : '/login'} className={buttonClasses('ghost', 'md')}>
+            {isAuthenticated ? 'Open Dashboard' : 'Sign in'}
           </Link>
           <a href="/api/demo" className={buttonClasses('secondary', 'md')}>
             Explore demo
@@ -67,7 +85,7 @@ export function MarketingNav() {
               <Link
                 key={link.href}
                 href={link.href}
-                onClick={() => setOpen(false)}
+                onClick={(e) => handleNavClick(e, link)}
                 className="rounded-md px-2 py-2 text-sm text-gray-700 hover:bg-gray-50"
               >
                 {link.label}
@@ -75,14 +93,22 @@ export function MarketingNav() {
             ))}
           </nav>
           <div className="mt-3 grid gap-2 border-t border-gray-100 pt-3">
-            <Link href="/request-access" className={buttonClasses('primary', 'lg', 'w-full')}>
+            <Link
+              href="/request-access"
+              onClick={() => setOpen(false)}
+              className={buttonClasses('primary', 'lg', 'w-full')}
+            >
               Request access
             </Link>
             <a href="/api/demo" className={buttonClasses('secondary', 'lg', 'w-full')}>
               Explore demo
             </a>
-            <Link href="/login" className={buttonClasses('ghost', 'lg', 'w-full')}>
-              Sign in
+            <Link
+              href={isAuthenticated ? '/dashboard' : '/login'}
+              onClick={() => setOpen(false)}
+              className={buttonClasses('ghost', 'lg', 'w-full')}
+            >
+              {isAuthenticated ? 'Open Dashboard' : 'Sign in'}
             </Link>
           </div>
         </div>

@@ -7,6 +7,7 @@ import {
   type DemoResetTx,
 } from '../demo-reset';
 import { demoRestrictionResponse, isDemoWorkspace } from '@/lib/security/demo';
+import { isPrismaSchemaSyncError } from '@/lib/prisma';
 
 const DEMO_COMP = '90000000-0000-4000-8000-000000000001';
 const REAL_COMP = '90000000-0000-4000-8000-000000000099';
@@ -182,5 +183,13 @@ describe('Sprint 20 — Demo Isolation & Company-Scoped Reset', () => {
     const json = (await res.json()) as { code: string; error: { message: string } };
     assert.equal(json.code, 'DEMO_RESTRICTED');
     assert.ok(json.error.message.includes('public demo workspace'));
+
+    assert.equal(isPrismaSchemaSyncError({ code: 'P2022' }), true);
+    assert.equal(isPrismaSchemaSyncError({ code: 'P2021' }), true);
+    assert.equal(
+      isPrismaSchemaSyncError({ message: 'The column `companies.is_demo` does not exist' }),
+      true
+    );
+    assert.equal(isPrismaSchemaSyncError({ code: 'P2002', message: 'Unique constraint' }), false);
   });
 });

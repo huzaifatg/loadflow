@@ -18,6 +18,9 @@ export default async function DashboardLayout({
   if (access.status === 'subscription_inactive') {
     redirect('/workspace-unavailable?reason=inactive');
   }
+  if (access.status === 'service_error') {
+    redirect('/workspace-unavailable?reason=setup');
+  }
 
   const { auth } = access;
   const { company } = auth;

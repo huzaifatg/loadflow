@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { prisma } from '@/lib/prisma';
+import { isPrismaSchemaSyncError, prisma } from '@/lib/prisma';
 import { checkRateLimit, getClientIp } from '@/lib/security/rate-limit';
 import { submitAccessRequest } from '@/lib/services/access-requests';
 
@@ -48,6 +48,20 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ data: result.data, error: null }, { status: 201 });
   } catch (error) {
+    if (isPrismaSchemaSyncError(error)) {
+      console.error('POST /api/access-requests schema error: Sprint 20 migration is pending.');
+      return NextResponse.json(
+        {
+          data: null,
+          error: {
+            message:
+              'Access request submissions are temporarily unavailable while workspace database setup completes.',
+          },
+          code: 'SCHEMA_NOT_SYNCED',
+        },
+        { status: 503 }
+      );
+    }
     console.error('POST /api/access-requests error:', error);
     return NextResponse.json(
       { data: null, error: { message: 'Unable to submit request right now. Please try again later.' } },
