@@ -6,7 +6,7 @@
 
 import type { Prisma } from '@prisma/client'
 
-export type ActivityEntityType = 'LOAD_PLAN' | 'DELIVERY'
+export type ActivityEntityType = 'LOAD_PLAN' | 'DELIVERY' | 'COMPANY'
 
 export const ACTIVITY_TYPES = [
   'LOAD_PLAN_CREATED',
@@ -37,6 +37,11 @@ export const ACTIVITY_TYPES = [
   'TRACKING_EXPIRATION_UPDATED',
   'DELIVERY_ETA_UPDATED',
   'TRACKING_MILESTONE_ADDED',
+  'INVITATION_CREATED',
+  'INVITATION_ACCEPTED',
+  'INVITATION_REVOKED',
+  'MEMBER_REMOVED',
+  'ACCESS_REQUEST_APPROVED',
 ] as const
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number]
