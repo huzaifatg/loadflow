@@ -1,59 +1,94 @@
 import { NextResponse } from 'next/server';
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { prisma } from '@/lib/prisma';
+import { isValidUuid } from '@/lib/security/constants';
+import { NonDemoCompanyError, resetDemoCompany } from '@/lib/services/demo-reset';
 
-const execAsync = promisify(exec);
+function isAuthorizedResetCaller(authHeader: string | null): boolean {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return false;
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (token.length < 16) return false;
 
-// ─── Security: Production Guard ──────────────────────────────────────────────
-// This endpoint executes a seed script via child_process.exec().
-// It MUST be restricted to non-production environments and validated callers.
+  const resetSecret = process.env.DEMO_RESET_SECRET?.trim();
+  const cronSecret = process.env.DEMO_CRON_SECRET?.trim();
+
+  if (resetSecret && resetSecret.length >= 16 && token === resetSecret) return true;
+  if (cronSecret && cronSecret.length >= 16 && token === cronSecret) return true;
+  return false;
+}
 
 export async function POST(request: Request) {
-  // ── Environment Guard ──────────────────────────────────────────────────
-  // Block this endpoint entirely in production unless explicitly enabled.
   if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_RESET !== 'true') {
     return NextResponse.json(
-      { error: 'Demo reset is disabled in production.' },
-      { status: 403 },
+      { error: 'Demo reset is disabled in production unless ALLOW_DEMO_RESET=true.' },
+      { status: 403 }
     );
   }
 
-  // ── Secret Validation ──────────────────────────────────────────────────
-  // Requires a valid Bearer token matching the DEMO_RESET_SECRET env var.
-  const authHeader = request.headers.get('Authorization');
-  const secret = process.env.DEMO_RESET_SECRET;
+  const resetSecret = process.env.DEMO_RESET_SECRET?.trim();
+  const cronSecret = process.env.DEMO_CRON_SECRET?.trim();
+  const hasValidConfiguredSecret =
+    (resetSecret && resetSecret.length >= 16) || (cronSecret && cronSecret.length >= 16);
 
-  if (!secret || secret.length < 16) {
-    console.error('[SECURITY] DEMO_RESET_SECRET is missing or too short (min 16 chars).');
+  if (!hasValidConfiguredSecret) {
+    console.error('[SECURITY] DEMO_RESET_SECRET or DEMO_CRON_SECRET (>=16 chars) is missing.');
     return NextResponse.json({ error: 'Server configuration error.' }, { status: 500 });
   }
 
-  if (!authHeader || authHeader !== `Bearer ${secret}`) {
+  if (!isAuthorizedResetCaller(request.headers.get('Authorization'))) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   try {
-    // ── Execute Seed Script ────────────────────────────────────────────
-    // The command is hardcoded — no user input is interpolated.
-    const { stdout, stderr } = await execAsync('npx tsx scripts/seed-demo-data.ts', {
-      cwd: process.cwd(),
-      env: { ...process.env },
-      timeout: 60_000, // 60-second timeout to prevent hung processes
-    });
+    let targetCompanyId = process.env.DEMO_COMPANY_ID?.trim() || null;
+    let demoUserId: string | undefined;
 
-    if (stderr && !stderr.includes('warn')) {
-      console.warn('Seed script stderr:', stderr);
+    const demoEmail = process.env.DEMO_USER_EMAIL?.trim().toLowerCase();
+    if (demoEmail) {
+      const users = await prisma.$queryRaw<{ id: string }[]>`
+        SELECT id FROM auth.users WHERE lower(email) = ${demoEmail} LIMIT 1
+      `;
+      if (users[0]?.id) {
+        demoUserId = users[0].id;
+        if (!targetCompanyId) {
+          const member = await prisma.companyMember.findFirst({
+            where: { userId: demoUserId, company: { isDemo: true } },
+            select: { companyId: true },
+          });
+          targetCompanyId = member?.companyId ?? null;
+        }
+      }
     }
 
-    // Do not leak stdout in production responses
+    if (!targetCompanyId) {
+      const demoCompanies = await prisma.company.findMany({
+        where: { isDemo: true },
+        select: { id: true },
+        take: 2,
+      });
+      if (demoCompanies.length === 1) {
+        targetCompanyId = demoCompanies[0].id;
+      }
+    }
+
+    if (!targetCompanyId || !isValidUuid(targetCompanyId)) {
+      return NextResponse.json(
+        { error: 'No isolated demo company (isDemo=true) could be resolved.' },
+        { status: 404 }
+      );
+    }
+
+    const result = await resetDemoCompany(prisma, targetCompanyId, { demoUserId });
+
     return NextResponse.json({
       success: true,
-      message: 'Demo environment reset successfully',
-      ...(process.env.NODE_ENV !== 'production' ? { output: stdout } : {}),
+      message: 'Demo workspace reset cleanly.',
+      counts: result.counts,
     });
   } catch (error: unknown) {
+    if (error instanceof NonDemoCompanyError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     console.error('Demo reset failed:', error);
-    // Do not leak error details in production
     return NextResponse.json(
       {
         error: 'Failed to reset demo environment',
@@ -61,7 +96,7 @@ export async function POST(request: Request) {
           ? { details: error.message }
           : {}),
       },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

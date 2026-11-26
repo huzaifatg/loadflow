@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { validatePathId, unauthorizedResponse, invalidIdResponse } from '@/lib/security'
+import { demoRestrictionResponse } from '@/lib/security/demo'
 import { actorFromAuth } from '@/lib/services/activity'
 import {
   getDeliveryTrackingState,
@@ -137,6 +138,7 @@ export async function DELETE(
     if (!id) return invalidIdResponse()
     const auth = await getAuthContext()
     if (!auth) return unauthorizedResponse()
+    if (auth.isDemo) return demoRestrictionResponse('Revoking customer tracking links')
 
     const result = await revokeTrackingLink(
       prisma,

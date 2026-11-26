@@ -6,6 +6,7 @@ import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
 import { MobileNav } from '@/components/layout/MobileNav';
 import { CommandPalette } from '@/components/layout/CommandPalette';
+import { DemoBanner } from '@/components/layout/DemoBanner';
 import { cn } from '@/lib/utils';
 
 export interface ShellBreadcrumb {
@@ -67,12 +68,16 @@ export function DashboardLayoutShell({
   userEmail,
   userInitial,
   companyName = 'LoadFlow Workspace',
+  isDemo = false,
+  isPlatformAdmin = false,
 }: {
   children: React.ReactNode;
   userName: string;
   userEmail: string;
   userInitial: string;
   companyName?: string;
+  isDemo?: boolean;
+  isPlatformAdmin?: boolean;
 }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -132,6 +137,8 @@ export function DashboardLayoutShell({
         onToggleCollapse={toggleCollapsed}
         onClose={closeSidebar}
         companyName={companyName}
+        isDemo={isDemo}
+        isPlatformAdmin={isPlatformAdmin}
       />
 
       <div
@@ -149,6 +156,8 @@ export function DashboardLayoutShell({
           onMenuToggle={toggleSidebar}
           onOpenSearch={openCommandPalette}
         />
+
+        {isDemo && <DemoBanner />}
 
         <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-7 pb-24 md:pb-10">
           {children}

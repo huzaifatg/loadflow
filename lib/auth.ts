@@ -5,13 +5,18 @@
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
-import type { Company } from '@prisma/client';
+import type { Company, Role } from '@prisma/client';
+import { isDemoWorkspace } from '@/lib/security/demo';
+import { isPlatformAdminEmail } from '@/lib/security/platform-admin';
 
 export interface AuthContext {
   userId: string;
   email: string;
   company: Company;
   companyId: string;
+  role: Role;
+  isDemo: boolean;
+  isPlatformAdmin: boolean;
 }
 
 /**
@@ -41,15 +46,20 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
     });
 
     if (member?.company) {
+      const email = user.email || '';
       return {
         userId: user.id,
-        email: user.email || '',
+        email,
         company: member.company,
         companyId: member.company.id,
+        role: member.role,
+        isDemo: isDemoWorkspace({ company: member.company, email }),
+        isPlatformAdmin: isPlatformAdminEmail(email),
       };
     }
 
-    // Auto-provisioning: If user doesn't belong to a company, create one for them inside a transaction.
+    // Auto-provisioning: temporarily retained until Milestone 5 replaces it with
+    // strict invite-only getWorkspaceAccessState().
     const emailPrefix = user.email ? user.email.split('@')[0] : 'User';
     const newCompanyName = `${emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)}'s Company`;
 
@@ -72,11 +82,15 @@ export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
       return company;
     });
 
+    const email = user.email || '';
     return {
       userId: user.id,
-      email: user.email || '',
+      email,
       company: newCompany,
       companyId: newCompany.id,
+      role: 'OWNER',
+      isDemo: false,
+      isPlatformAdmin: isPlatformAdminEmail(email),
     };
   } catch (err) {
     console.error('[getAuthContext] Error:', err);

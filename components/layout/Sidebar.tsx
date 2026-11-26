@@ -21,6 +21,7 @@ import {
   PanelLeftOpen,
   Building2,
   Kanban,
+  ShieldCheck,
 } from 'lucide-react';
 
 interface NavItem {
@@ -75,6 +76,8 @@ export interface SidebarProps {
   onToggleCollapse?: () => void;
   onClose: () => void;
   companyName?: string;
+  isDemo?: boolean;
+  isPlatformAdmin?: boolean;
 }
 
 export function Sidebar({
@@ -83,8 +86,25 @@ export function Sidebar({
   onToggleCollapse,
   onClose,
   companyName = 'LoadFlow Workspace',
+  isDemo = false,
+  isPlatformAdmin = false,
 }: SidebarProps) {
   const pathname = usePathname();
+
+  const navGroups: NavGroup[] = React.useMemo(() => {
+    if (!isPlatformAdmin) return NAV_GROUPS;
+    return NAV_GROUPS.map((group) =>
+      group.title === 'Workspace'
+        ? {
+            ...group,
+            items: [
+              ...group.items,
+              { label: 'Access Requests', href: '/admin/access-requests', icon: ShieldCheck },
+            ],
+          }
+        : group
+    );
+  }, [isPlatformAdmin]);
 
   const isRouteActive = (item: NavItem) => {
     if (item.exact) {
@@ -146,7 +166,7 @@ export function Sidebar({
                 LoadFlow
               </span>
               <span className="block truncate text-[11px] font-medium text-gray-400">
-                Logistics OS v0.12
+                Dispatch &amp; Load Planning
               </span>
             </div>
           </Link>
@@ -193,7 +213,7 @@ export function Sidebar({
                 {companyName}
               </p>
               <p className="truncate text-[10px] text-gray-400">
-                Active Tenant Workspace
+                {isDemo ? 'Demo Workspace' : 'Company Workspace'}
               </p>
             </div>
           </div>
@@ -201,7 +221,7 @@ export function Sidebar({
 
         {/* Navigation groups */}
         <nav className="flex-1 overflow-y-auto hide-scrollbar px-2.5 py-3 space-y-4">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.title}>
               <div
                 className={cn(

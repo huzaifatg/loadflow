@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { validatePathId, unauthorizedResponse, invalidIdResponse } from '@/lib/security'
+import { demoRestrictionResponse } from '@/lib/security/demo'
 import type { UpdateDeliveryInput } from '@/types'
 import { computeItemWeight, recomputeDeliveryWeight } from '@/lib/delivery-items'
 import { recordActivity, actorFromAuth, type ActivityInput } from '@/lib/services/activity'
@@ -100,6 +101,10 @@ export async function PUT(
     }
 
     const body = (await request.json()) as UpdateDeliveryInput & { isArchived?: boolean }
+
+    if (auth.isDemo && body.isArchived === true) {
+      return demoRestrictionResponse('Archiving deliveries')
+    }
 
     // ── Validate status enum if provided ──
     if (body.status !== undefined) {
@@ -345,6 +350,7 @@ export async function DELETE(
     if (!id) return invalidIdResponse()
     const auth = await getAuthContext()
     if (!auth) return unauthorizedResponse()
+    if (auth.isDemo) return demoRestrictionResponse('Deleting deliveries')
 
     await prisma.$transaction(async (tx) => {
       // Check and delete atomically

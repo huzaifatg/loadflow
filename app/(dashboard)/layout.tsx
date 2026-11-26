@@ -12,13 +12,13 @@ export default async function DashboardLayout({
     redirect('/login');
   }
 
-  let company = null;
+  let auth = null;
   try {
-    const auth = await getAuthContext();
-    company = auth?.company;
+    auth = await getAuthContext();
   } catch (err) {
     console.error('Failed to fetch company for identity', err);
   }
+  const company = auth?.company ?? null;
 
   let name = company?.fullName || '';
   if (!name) {
@@ -37,6 +37,8 @@ export default async function DashboardLayout({
       userEmail={email}
       userInitial={initial}
       companyName={companyName}
+      isDemo={auth?.isDemo ?? false}
+      isPlatformAdmin={auth?.isPlatformAdmin ?? false}
     >
       {children}
     </DashboardLayoutShell>
