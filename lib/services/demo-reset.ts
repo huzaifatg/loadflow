@@ -18,6 +18,7 @@ import {
   TruckStatus,
   UnitType,
   type Prisma,
+  type PrismaClient,
 } from '@prisma/client';
 import { addDays, subDays, setHours, setMinutes, startOfDay } from 'date-fns';
 import {
@@ -54,72 +55,72 @@ export interface DemoResetResult {
 
 export interface DemoResetTx {
   company: {
-    findUnique: (args: {
+    findUnique(args: {
       where: { id: string };
       select: { id: true; name: true; isDemo: true };
-    }) => Promise<{ id: string; name: string; isDemo: boolean } | null>;
-    update: (args: {
+    }): Promise<{ id: string; name: string; isDemo: boolean } | null>;
+    update(args: {
       where: { id: string };
       data: Record<string, unknown>;
-    }) => Promise<unknown>;
+    }): Promise<unknown>;
   };
   deliveryTrackingEvent: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    createMany: (args: { data: Prisma.DeliveryTrackingEventCreateManyInput[] }) => Promise<unknown>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    createMany(args: { data: Prisma.DeliveryTrackingEventCreateManyInput[] }): Promise<unknown>;
   };
   shipmentTrackingLink: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string }>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: Record<string, unknown>): Promise<{ id: string }>;
   };
   activityEvent: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    createMany: (args: { data: Prisma.ActivityEventCreateManyInput[] }) => Promise<unknown>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    createMany(args: { data: Prisma.ActivityEventCreateManyInput[] }): Promise<unknown>;
   };
   notificationState: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
   };
   savedView: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    createMany: (args: { data: Record<string, unknown>[] }) => Promise<unknown>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    createMany(args: Record<string, unknown>): Promise<unknown>;
   };
   loadPlanItem: {
-    deleteMany: (args: { where: { loadPlan: { companyId: string } } }) => Promise<unknown>;
-    createMany: (args: { data: Prisma.LoadPlanItemCreateManyInput[] }) => Promise<unknown>;
+    deleteMany(args: { where: { loadPlan: { companyId: string } } }): Promise<unknown>;
+    createMany(args: { data: Prisma.LoadPlanItemCreateManyInput[] }): Promise<unknown>;
   };
   loadPlan: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string }>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: Record<string, unknown>): Promise<{ id: string }>;
   };
   deliveryItem: {
-    deleteMany: (args: { where: { delivery: { companyId: string } } }) => Promise<unknown>;
+    deleteMany(args: { where: { delivery: { companyId: string } } }): Promise<unknown>;
   };
   delivery: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: {
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: {
       data: Record<string, unknown>;
       select: { id: true; customerName: true };
-    }) => Promise<{ id: string; customerName: string }>;
+    }): Promise<{ id: string; customerName: string }>;
   };
   importRow: {
-    deleteMany: (args: { where: { importJob: { companyId: string } } }) => Promise<unknown>;
+    deleteMany(args: { where: { importJob: { companyId: string } } }): Promise<unknown>;
   };
   importJob: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string }>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: Record<string, unknown>): Promise<{ id: string }>;
   };
   truck: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string; plateNumber: string }>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: Record<string, unknown>): Promise<{ id: string; plateNumber: string }>;
   };
   driver: {
-    deleteMany: (args: { where: { companyId: string } }) => Promise<unknown>;
-    create: (args: { data: Record<string, unknown> }) => Promise<{ id: string; name: string }>;
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    create(args: Record<string, unknown>): Promise<{ id: string; name: string }>;
   };
 }
 
 export interface DemoResetDb {
   company: DemoResetTx['company'];
-  $transaction: <T>(fn: (tx: DemoResetTx) => Promise<T>) => Promise<T>;
+  $transaction<T>(fn: (tx: DemoResetTx) => Promise<T>): Promise<T>;
 }
 
 function atLocalTime(base: Date, dayOffset: number, hour: number, minute = 0): Date {
@@ -128,15 +129,16 @@ function atLocalTime(base: Date, dayOffset: number, hour: number, minute = 0): D
 }
 
 export async function resetDemoCompany(
-  db: DemoResetDb,
+  db: PrismaClient | DemoResetDb,
   companyId: string,
   options?: { demoUserId?: string; now?: Date }
 ): Promise<DemoResetResult> {
   const now = options?.now ?? new Date();
   const demoUserId = options?.demoUserId ?? null;
+  const client = db as unknown as DemoResetDb;
 
   // Guard BEFORE starting transaction as well as inside it
-  const preCheck = await db.company.findUnique({
+  const preCheck = await client.company.findUnique({
     where: { id: companyId },
     select: { id: true, name: true, isDemo: true },
   });
@@ -144,7 +146,7 @@ export async function resetDemoCompany(
     throw new NonDemoCompanyError(companyId);
   }
 
-  return db.$transaction(async (tx) => {
+  return client.$transaction(async (tx) => {
     const company = await tx.company.findUnique({
       where: { id: companyId },
       select: { id: true, name: true, isDemo: true },

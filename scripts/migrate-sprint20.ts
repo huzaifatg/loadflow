@@ -14,9 +14,26 @@ function splitSqlStatements(sql: string): string[] {
   const statements: string[] = [];
   let current = '';
   let inDollarBlock = false;
+  let inLineComment = false;
   let i = 0;
 
   while (i < sql.length) {
+    if (inLineComment) {
+      current += sql[i];
+      if (sql[i] === '\n') {
+        inLineComment = false;
+      }
+      i += 1;
+      continue;
+    }
+
+    if (!inDollarBlock && sql[i] === '-' && sql[i + 1] === '-') {
+      inLineComment = true;
+      current += '--';
+      i += 2;
+      continue;
+    }
+
     if (sql[i] === '$' && sql[i + 1] === '$') {
       inDollarBlock = !inDollarBlock;
       current += '$$';

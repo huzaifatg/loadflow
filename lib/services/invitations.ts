@@ -3,7 +3,7 @@
 // an email address, company workspace, and server-authorized role.
 
 import crypto from 'node:crypto';
-import type { InvitationStatus, Prisma, Role } from '@prisma/client';
+import type { InvitationStatus, Prisma, PrismaClient, Role } from '@prisma/client';
 import { isValidUuid } from '@/lib/security/constants';
 import { canInviteRole, canRevokeInvitation } from '@/lib/security/roles';
 import { recordActivity, type ActivityActor } from './activity';
@@ -69,27 +69,27 @@ export type InvitationServiceResult<T> =
 
 export interface InvitationTx {
   companyInvitation: {
-    findFirst: (args: Record<string, unknown>) => Promise<InvitationRecord | null>;
-    findMany: (args: Record<string, unknown>) => Promise<InvitationRecord[]>;
-    create: (args: Record<string, unknown>) => Promise<InvitationRecord>;
-    updateMany: (args: Record<string, unknown>) => Promise<{ count: number }>;
-    update: (args: Record<string, unknown>) => Promise<InvitationRecord>;
+    findFirst(args: Record<string, unknown>): Promise<InvitationRecord | null>;
+    findMany(args: Record<string, unknown>): Promise<InvitationRecord[]>;
+    create(args: Record<string, unknown>): Promise<InvitationRecord>;
+    updateMany(args: Record<string, unknown>): Promise<{ count: number }>;
+    update(args: Record<string, unknown>): Promise<InvitationRecord>;
   };
   companyMember: {
-    findFirst: (args: Record<string, unknown>) => Promise<{ id: string; role: Role; userId: string; companyId: string } | null>;
-    create: (args: Record<string, unknown>) => Promise<{ id: string; role: Role; userId: string; companyId: string }>;
+    findFirst(args: Record<string, unknown>): Promise<{ id: string; role: Role; userId: string; companyId: string } | null>;
+    create(args: Record<string, unknown>): Promise<{ id: string; role: Role; userId: string; companyId: string }>;
   };
   company: {
-    findUnique: (args: Record<string, unknown>) => Promise<{ id: string; name: string; billingOwnerUserId?: string | null; billingEmail?: string | null } | null>;
-    update: (args: Record<string, unknown>) => Promise<unknown>;
+    findUnique(args: Record<string, unknown>): Promise<{ id: string; name: string; billingOwnerUserId?: string | null; billingEmail?: string | null } | null>;
+    update(args: Record<string, unknown>): Promise<unknown>;
   };
   activityEvent?: {
-    createMany?: (args: { data: Prisma.ActivityEventCreateManyInput[] }) => Promise<unknown>;
+    createMany?(args: { data: Prisma.ActivityEventCreateManyInput[] }): Promise<unknown>;
   };
 }
 
 export interface InvitationDb extends InvitationTx {
-  $transaction: <T>(fn: (tx: InvitationTx) => Promise<T>) => Promise<T>;
+  $transaction<T>(fn: (tx: InvitationTx) => Promise<T>): Promise<T>;
 }
 
 export function resolveEffectiveInvitationStatus(
@@ -103,7 +103,7 @@ export function resolveEffectiveInvitationStatus(
 }
 
 export async function createCompanyInvitation(
-  db: InvitationDb,
+  db: PrismaClient | InvitationDb,
   params: {
     companyId: string;
     actorUserId: string;
@@ -141,8 +141,9 @@ export async function createCompanyInvitation(
   const tokenHash = hashInvitationToken(rawToken);
   const tokenPreview = maskInvitationToken(rawToken);
   const expiresAt = computeInvitationExpiry(now);
+  const client = db as unknown as InvitationDb;
 
-  const created = await db.$transaction(async (tx) => {
+  const created = await client.$transaction(async (tx) => {
     // Supersede any older still-pending invitation for the same company + email
     await tx.companyInvitation.updateMany({
       where: {
@@ -200,7 +201,7 @@ export interface InspectedInvitation {
 }
 
 export async function inspectInvitationByToken(
-  db: Pick<InvitationDb, 'companyInvitation'>,
+  db: PrismaClient | Pick<InvitationDb, 'companyInvitation'>,
   rawToken: string,
   now: Date = new Date()
 ): Promise<InspectedInvitation | null> {
@@ -208,8 +209,9 @@ export async function inspectInvitationByToken(
     return null;
   }
 
+  const client = db as unknown as Pick<InvitationDb, 'companyInvitation'>;
   const tokenHash = hashInvitationToken(rawToken);
-  const record = await db.companyInvitation.findFirst({
+  const record = await client.companyInvitation.findFirst({
     where: { tokenHash },
     include: {
       company: {
@@ -245,7 +247,7 @@ export async function inspectInvitationByToken(
 }
 
 export async function acceptInvitation(
-  db: InvitationDb,
+  db: PrismaClient | InvitationDb,
   params: {
     rawToken: string;
     userId: string;
@@ -263,8 +265,9 @@ export async function acceptInvitation(
 
   const normalizedUserEmail = normalizeInviteEmail(params.userEmail);
   const tokenHash = hashInvitationToken(params.rawToken);
+  const client = db as unknown as InvitationDb;
 
-  return db.$transaction(async (tx) => {
+  return client.$transaction(async (tx) => {
     const invitation = await tx.companyInvitation.findFirst({
       where: { tokenHash },
       include: {
@@ -390,11 +393,12 @@ export async function acceptInvitation(
 }
 
 export async function listCompanyInvitations(
-  db: Pick<InvitationDb, 'companyInvitation'>,
+  db: PrismaClient | Pick<InvitationDb, 'companyInvitation'>,
   companyId: string,
   now: Date = new Date()
 ) {
-  const rows = await db.companyInvitation.findMany({
+  const client = db as unknown as Pick<InvitationDb, 'companyInvitation'>;
+  const rows = await client.companyInvitation.findMany({
     where: { companyId },
     orderBy: { createdAt: 'desc' },
     take: 50,
@@ -415,7 +419,7 @@ export async function listCompanyInvitations(
 }
 
 export async function revokeCompanyInvitation(
-  db: InvitationDb,
+  db: PrismaClient | InvitationDb,
   params: {
     companyId: string;
     invitationId: string;
@@ -429,8 +433,9 @@ export async function revokeCompanyInvitation(
     return { ok: false, status: 400, code: 'INVALID_ID', error: 'Invalid invitation ID.' };
   }
   const now = params.now ?? new Date();
+  const client = db as unknown as InvitationDb;
 
-  const existing = await db.companyInvitation.findFirst({
+  const existing = await client.companyInvitation.findFirst({
     where: { id: params.invitationId, companyId: params.companyId },
   });
 
@@ -456,7 +461,7 @@ export async function revokeCompanyInvitation(
     };
   }
 
-  await db.$transaction(async (tx) => {
+  await client.$transaction(async (tx) => {
     await tx.companyInvitation.updateMany({
       where: {
         id: existing.id,

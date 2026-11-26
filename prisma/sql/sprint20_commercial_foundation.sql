@@ -46,7 +46,7 @@ ALTER TABLE public.companies
   ADD COLUMN IF NOT EXISTS billing_owner_user_id UUID,
   ADD COLUMN IF NOT EXISTS subscription_updated_at TIMESTAMPTZ;
 
--- 3. Access requests table (server-only access; no direct client RLS policies)
+-- 3. Access requests table (server-only access, no direct client RLS policies)
 CREATE TABLE IF NOT EXISTS public.access_requests (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   full_name TEXT NOT NULL,

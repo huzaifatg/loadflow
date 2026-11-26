@@ -3,7 +3,7 @@
 // sanitization, honeypot & duplicate checks, plus platform-admin review and
 // atomic company + initial OWNER invitation provisioning.
 
-import type { AccessRequestStatus, Prisma } from '@prisma/client';
+import type { AccessRequestStatus, Prisma, PrismaClient } from '@prisma/client';
 import { FLEET_SIZE_OPTIONS, PLANNING_METHOD_OPTIONS } from '@/lib/site-config';
 import { isValidUuid } from '@/lib/security/constants';
 import {
@@ -139,35 +139,45 @@ export interface AccessRequestRecord {
 
 export interface AccessRequestTx {
   accessRequest: {
-    findFirst: (args: Record<string, unknown>) => Promise<AccessRequestRecord | null>;
-    findUnique: (args: Record<string, unknown>) => Promise<AccessRequestRecord | null>;
-    findMany: (args: Record<string, unknown>) => Promise<AccessRequestRecord[]>;
-    create: (args: Record<string, unknown>) => Promise<AccessRequestRecord>;
-    update: (args: Record<string, unknown>) => Promise<AccessRequestRecord>;
+    findFirst(args: Record<string, unknown>): Promise<AccessRequestRecord | null>;
+    findUnique(args: Record<string, unknown>): Promise<AccessRequestRecord | null>;
+    findMany(args: {
+      where?: Record<string, unknown>;
+      include: { provisionedCompany: { select: { id: true; name: true; subscriptionStatus: true } } };
+      orderBy: Record<string, unknown>;
+      take: number;
+    }): Promise<AccessRequestRecord[]>;
+    create(args: Record<string, unknown>): Promise<AccessRequestRecord>;
+    update(args: {
+      where: { id: string };
+      data: Record<string, unknown>;
+      include: { provisionedCompany: { select: { id: true; name: true; subscriptionStatus: true } } };
+    }): Promise<AccessRequestRecord>;
   };
   company: {
-    create: (args: Record<string, unknown>) => Promise<{ id: string; name: string }>;
+    create(args: Record<string, unknown>): Promise<{ id: string; name: string }>;
   };
   companyInvitation: {
-    create: (args: Record<string, unknown>) => Promise<{ id: string; tokenPreview: string; expiresAt: Date }>;
+    create(args: Record<string, unknown>): Promise<{ id: string; tokenPreview: string; expiresAt: Date }>;
   };
   activityEvent?: {
-    createMany?: (args: { data: Prisma.ActivityEventCreateManyInput[] }) => Promise<unknown>;
+    createMany?(args: { data: Prisma.ActivityEventCreateManyInput[] }): Promise<unknown>;
   };
 }
 
 export interface AccessRequestDb extends AccessRequestTx {
-  $transaction: <T>(fn: (tx: AccessRequestTx) => Promise<T>) => Promise<T>;
+  $transaction<T>(fn: (tx: AccessRequestTx) => Promise<T>): Promise<T>;
 }
 
 export async function submitAccessRequest(
-  db: Pick<AccessRequestDb, 'accessRequest'>,
+  db: PrismaClient | Pick<AccessRequestDb, 'accessRequest'>,
   rawInput: unknown,
   now: Date = new Date()
 ): Promise<
   | { ok: true; data: { id: string; status: AccessRequestStatus; deduplicated: boolean } }
   | { ok: false; status: number; error: string; fieldErrors: Record<string, string> }
 > {
+  const client = db as unknown as Pick<AccessRequestDb, 'accessRequest'>;
   const validated = validateAccessRequestInput(rawInput);
   if (!validated.ok) {
     return {
@@ -192,7 +202,7 @@ export async function submitAccessRequest(
 
   // Suppress duplicate active submissions for the same email within 24 hours
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-  const recentPending = await db.accessRequest.findFirst({
+  const recentPending = await client.accessRequest.findFirst({
     where: {
       businessEmail: validated.data.businessEmail,
       status: { in: ['PENDING', 'REVIEWED'] },
@@ -208,7 +218,7 @@ export async function submitAccessRequest(
     };
   }
 
-  const created = await db.accessRequest.create({
+  const created = await client.accessRequest.create({
     data: {
       fullName: validated.data.fullName,
       businessEmail: validated.data.businessEmail,
@@ -228,15 +238,16 @@ export async function submitAccessRequest(
 }
 
 export async function listAccessRequests(
-  db: Pick<AccessRequestDb, 'accessRequest'>,
+  db: PrismaClient | Pick<AccessRequestDb, 'accessRequest'>,
   statusFilter?: string | null
 ) {
+  const client = db as unknown as Pick<AccessRequestDb, 'accessRequest'>;
   const validStatus =
     statusFilter && ['PENDING', 'REVIEWED', 'APPROVED', 'REJECTED'].includes(statusFilter)
       ? (statusFilter as AccessRequestStatus)
       : undefined;
 
-  return db.accessRequest.findMany({
+  return client.accessRequest.findMany({
     where: validStatus ? { status: validStatus } : {},
     include: {
       provisionedCompany: {
@@ -249,7 +260,7 @@ export async function listAccessRequests(
 }
 
 export async function reviewAccessRequest(
-  db: AccessRequestDb,
+  db: PrismaClient | AccessRequestDb,
   params: {
     requestId: string;
     decision: unknown;
@@ -284,8 +295,9 @@ export async function reviewAccessRequest(
   const targetStatus = decision as AccessRequestStatus;
   const cleanNotes = sanitizePlainText(params.reviewNotes, 1000);
   const now = params.now ?? new Date();
+  const client = db as unknown as AccessRequestDb;
 
-  return db.$transaction(async (tx) => {
+  return client.$transaction(async (tx) => {
     const existing = await tx.accessRequest.findUnique({
       where: { id: params.requestId },
     });
