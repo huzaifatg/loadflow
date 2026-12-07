@@ -69,6 +69,13 @@ function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
       },
       createMany: async () => ({ count: 1 }),
     },
+    deliveryExecutionAttempt: {
+      deleteMany: async ({ where }) => {
+        deletedScopes.push({ table: 'deliveryExecutionAttempt', where });
+        return { count: 0 };
+      },
+      createMany: async () => ({ count: 7 }),
+    },
     loadPlan: {
       deleteMany: async ({ where }) => {
         deletedScopes.push({ table: 'loadPlan', where });
@@ -154,16 +161,17 @@ describe('Sprint 20 — Demo Isolation & Company-Scoped Reset', () => {
     assert.equal(result.companyId, DEMO_COMP);
     assert.equal(result.counts.trucks, 7);
     assert.equal(result.counts.drivers, 9);
-    assert.equal(result.counts.deliveries, 18);
-    assert.equal(result.counts.loadPlans, 6);
-    assert.equal(result.counts.trackingLinks, 2);
-    assert.ok(result.counts.trackingEvents >= 6);
+    assert.equal(result.counts.deliveries, 19);
+    assert.equal(result.counts.loadPlans, 7);
+    assert.equal(result.counts.executionAttempts, 7);
+    assert.equal(result.counts.trackingLinks, 3);
+    assert.ok(result.counts.trackingEvents >= 9);
     assert.ok(result.counts.activityEvents >= 3);
     assert.equal(result.counts.savedViews, 2);
     assert.equal(result.counts.importJobs, 1);
 
     // Every deleteMany must strictly filter by DEMO_COMP
-    assert.equal(db.deletedScopes.length, 13);
+    assert.equal(db.deletedScopes.length, 14);
     for (const op of db.deletedScopes) {
       const serialized = JSON.stringify(op.where);
       assert.equal(

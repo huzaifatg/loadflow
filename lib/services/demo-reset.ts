@@ -7,6 +7,8 @@
 //      views, activity events, and CSV import history capabilities.
 
 import {
+  DeliveryExecutionOutcome,
+  DeliveryFailureReason,
   DeliverySource,
   DeliveryStatus,
   DriverStatus,
@@ -21,6 +23,7 @@ import {
   type PrismaClient,
 } from '@prisma/client';
 import { addDays, subDays, setHours, setMinutes, startOfDay } from 'date-fns';
+import { computeReconciliationSummary } from './delivery-execution';
 import {
   encryptTrackingToken,
   generateRawTrackingToken,
@@ -45,6 +48,7 @@ export interface DemoResetResult {
     drivers: number;
     deliveries: number;
     loadPlans: number;
+    executionAttempts: number;
     trackingLinks: number;
     trackingEvents: number;
     activityEvents: number;
@@ -86,6 +90,10 @@ export interface DemoResetTx {
   loadPlanItem: {
     deleteMany(args: { where: { loadPlan: { companyId: string } } }): Promise<unknown>;
     createMany(args: { data: Prisma.LoadPlanItemCreateManyInput[] }): Promise<unknown>;
+  };
+  deliveryExecutionAttempt: {
+    deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
+    createMany(args: { data: Prisma.DeliveryExecutionAttemptCreateManyInput[] }): Promise<unknown>;
   };
   loadPlan: {
     deleteMany(args: { where: { companyId: string } }): Promise<unknown>;
@@ -161,6 +169,7 @@ export async function resetDemoCompany(
     await tx.activityEvent.deleteMany({ where: { companyId } });
     await tx.notificationState.deleteMany({ where: { companyId } });
     await tx.savedView.deleteMany({ where: { companyId } });
+    await tx.deliveryExecutionAttempt.deleteMany({ where: { companyId } });
     await tx.loadPlanItem.deleteMany({ where: { loadPlan: { companyId } } });
     await tx.loadPlan.deleteMany({ where: { companyId } });
     await tx.deliveryItem.deleteMany({ where: { delivery: { companyId } } });
@@ -309,8 +318,8 @@ export async function resetDemoCompany(
       {
         customer: 'Crescent Pharma Distribution',
         address: '19 Commerce Dr, Unit 1',
-        notes: 'Temperature log handed off.',
-        status: DeliveryStatus.DELIVERED,
+        notes: 'Seal inspection flagged crushed outer cartons — awaiting QA release.',
+        status: DeliveryStatus.RETURNED,
         dayOffset: -1,
         hour: 15,
         source: DeliverySource.MANUAL,
@@ -319,12 +328,12 @@ export async function resetDemoCompany(
           { name: 'OTC Supply Cartons', sku: 'PHM-OTC', qty: 50, unit: 'cartons', type: UnitType.STANDARD_WEIGHT, uWeight: 10, tWeight: 500 },
         ],
       },
-      // 4-8: Today (IN_TRANSIT + ASSIGNED on dispatched/active plans)
+      // 4-8: Today (DELIVERED partial, IN_TRANSIT + ASSIGNED on dispatched/active plans)
       {
         customer: 'FreshMart Supermarket',
         address: '45 Retail Ave, Cold Dock',
         notes: 'Keep chilled between 2-4 C.',
-        status: DeliveryStatus.IN_TRANSIT,
+        status: DeliveryStatus.DELIVERED,
         dayOffset: 0,
         hour: 10,
         source: DeliverySource.MANUAL,
@@ -519,6 +528,19 @@ export async function resetDemoCompany(
           { name: 'Cup Sleeves & Lids', sku: 'CUP-01', qty: 30, unit: 'cartons', type: UnitType.STANDARD_WEIGHT, uWeight: 8, tWeight: 240 },
         ],
       },
+      {
+        customer: 'Valley Grocers',
+        address: '144 Meadow Ln, Rear Receiving',
+        notes: 'Gate locked during morning drop — failed attempt awaiting follow-up.',
+        status: DeliveryStatus.FAILED,
+        dayOffset: -1,
+        hour: 11,
+        source: DeliverySource.MANUAL,
+        externalId: 'ORD-2051',
+        items: [
+          { name: 'Shelf-Stable Goods', sku: 'GRC-DRY', qty: 28, unit: 'cartons', type: UnitType.STANDARD_WEIGHT, uWeight: 16, tWeight: 448 },
+        ],
+      },
     ];
 
     const deliveries: { id: string; customerName: string }[] = [];
@@ -570,19 +592,36 @@ export async function resetDemoCompany(
 
     const planConfigs = [
       {
+        // Reconciled successful run (-2d) — includes historical failed Attempt #1 on Oakridge (index 10) + successful TechVault (index 0)
+        dayOffset: -2,
+        truckId: sprinter.id,
+        driverId: james.id,
+        status: LoadPlanStatus.COMPLETED,
+        dispatchedAt: atLocalTime(now, -2, 8, 10),
+        reconciledAt: atLocalTime(now, -2, 16, 45),
+        notes: 'Two-day-ago run with 1 delivered and 1 failed stop reopened for re-planning.',
+        deliveryIndices: [0, 10],
+      },
+      {
+        // Yesterday reconciled load with mixed outcomes (2 delivered, 1 failed ORD-2051 index 18, 1 returned ORD-2050 index 3)
         dayOffset: -1,
         truckId: box1.id,
         driverId: james.id,
         status: LoadPlanStatus.COMPLETED,
-        notes: 'Yesterday completed medical & beverage run.',
-        deliveryIndices: [1, 2, 3],
+        dispatchedAt: atLocalTime(now, -1, 8, 0),
+        reconciledAt: atLocalTime(now, -1, 17, 15),
+        notes: 'Yesterday run — reconciled with 2 delivered, 1 failed attempt, and 1 damaged return.',
+        deliveryIndices: [1, 2, 18, 3],
       },
       {
+        // Active dispatched load with partial execution (FreshMart delivered, Harbor Seafood awaiting outcome)
         dayOffset: 0,
         truckId: reefer.id,
         driverId: sarah.id,
         status: LoadPlanStatus.DISPATCHED,
-        notes: 'Morning chilled food run.',
+        dispatchedAt: atLocalTime(now, 0, 8, 15),
+        reconciledAt: null as Date | null,
+        notes: 'Morning chilled food run — FreshMart delivered; Harbor Seafood awaiting outcome.',
         deliveryIndices: [4, 5],
       },
       {
@@ -590,7 +629,9 @@ export async function resetDemoCompany(
         truckId: flatbed.id,
         driverId: maria.id,
         status: LoadPlanStatus.DISPATCHED,
-        notes: 'Industrial & jobsite steel/cement run.',
+        dispatchedAt: atLocalTime(now, 0, 8, 25),
+        reconciledAt: null as Date | null,
+        notes: 'Industrial & jobsite steel/cement run — awaiting stop outcomes.',
         deliveryIndices: [6, 7],
       },
       {
@@ -599,6 +640,8 @@ export async function resetDemoCompany(
         truckId: box2.id,
         driverId: null as string | null,
         status: LoadPlanStatus.DRAFT,
+        dispatchedAt: null as Date | null,
+        reconciledAt: null as Date | null,
         notes: 'Afternoon rush run — driver assignment needed.',
         deliveryIndices: [8],
       },
@@ -607,6 +650,8 @@ export async function resetDemoCompany(
         truckId: box2.id,
         driverId: ahmed.id,
         status: LoadPlanStatus.READY,
+        dispatchedAt: null as Date | null,
+        reconciledAt: null as Date | null,
         notes: 'Tomorrow early wholesale dispatch.',
         deliveryIndices: [11, 12],
       },
@@ -616,6 +661,8 @@ export async function resetDemoCompany(
         truckId: semi.id,
         driverId: ahmed.id,
         status: LoadPlanStatus.DRAFT,
+        dispatchedAt: null as Date | null,
+        reconciledAt: null as Date | null,
         notes: 'Staging heavy wholesale run (review driver overlap before marking READY).',
         deliveryIndices: [],
       },
@@ -624,7 +671,37 @@ export async function resetDemoCompany(
     const createdPlans: { id: string }[] = [];
     const planItemsToCreate: Prisma.LoadPlanItemCreateManyInput[] = [];
 
-    for (const cfg of planConfigs) {
+    for (let pIdx = 0; pIdx < planConfigs.length; pIdx++) {
+      const cfg = planConfigs[pIdx];
+      let recSummary: Prisma.InputJsonValue | undefined = undefined;
+      if (pIdx === 0) {
+        recSummary = computeReconciliationSummary(
+          [
+            { deliveryId: deliveries[0].id, customerName: deliveries[0].customerName, status: 'DELIVERED' },
+            { deliveryId: deliveries[10].id, customerName: deliveries[10].customerName, status: 'FAILED' },
+          ],
+          [
+            { deliveryId: deliveries[0].id, outcome: 'DELIVERED' },
+            { deliveryId: deliveries[10].id, outcome: 'FAILED_ATTEMPT' },
+          ]
+        ) as unknown as Prisma.InputJsonValue;
+      } else if (pIdx === 1) {
+        recSummary = computeReconciliationSummary(
+          [
+            { deliveryId: deliveries[1].id, customerName: deliveries[1].customerName, status: 'DELIVERED' },
+            { deliveryId: deliveries[2].id, customerName: deliveries[2].customerName, status: 'DELIVERED' },
+            { deliveryId: deliveries[18].id, customerName: deliveries[18].customerName, status: 'FAILED' },
+            { deliveryId: deliveries[3].id, customerName: deliveries[3].customerName, status: 'RETURNED' },
+          ],
+          [
+            { deliveryId: deliveries[1].id, outcome: 'DELIVERED' },
+            { deliveryId: deliveries[2].id, outcome: 'DELIVERED' },
+            { deliveryId: deliveries[18].id, outcome: 'FAILED_ATTEMPT' },
+            { deliveryId: deliveries[3].id, outcome: 'RETURNED' },
+          ]
+        ) as unknown as Prisma.InputJsonValue;
+      }
+
       const lp = await tx.loadPlan.create({
         data: {
           companyId,
@@ -632,6 +709,10 @@ export async function resetDemoCompany(
           driverId: cfg.driverId,
           status: cfg.status,
           date: atLocalTime(now, cfg.dayOffset, 8),
+          dispatchedAt: cfg.dispatchedAt,
+          reconciledAt: cfg.reconciledAt,
+          reconciledByUserId: cfg.reconciledAt ? demoUserId : null,
+          reconciliationSummary: recSummary,
           notes: cfg.notes,
         },
       });
@@ -653,13 +734,102 @@ export async function resetDemoCompany(
       await tx.loadPlanItem.createMany({ data: planItemsToCreate });
     }
 
-    // Also include sprinter ref lint hygiene (avoid unused var)
-    void sprinter;
+    // 7b. Seed Sprint 21 Execution Attempt records
+    const executionAttemptRows: Prisma.DeliveryExecutionAttemptCreateManyInput[] = [
+      // Plan 0 (-2d completed): TechVault delivered; Oakridge failed Attempt #1 (later reopened to PENDING)
+      {
+        companyId,
+        deliveryId: deliveries[0].id,
+        loadPlanId: createdPlans[0].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.DELIVERED,
+        occurredAt: atLocalTime(now, -2, 11, 20),
+        recordedAt: atLocalTime(now, -2, 16, 30),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      {
+        companyId,
+        deliveryId: deliveries[10].id,
+        loadPlanId: createdPlans[0].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.FAILED_ATTEMPT,
+        reasonCode: DeliveryFailureReason.BUSINESS_CLOSED,
+        notes: 'Yard gate closed on arrival; customer later requested re-dispatch.',
+        occurredAt: atLocalTime(now, -2, 14, 15),
+        recordedAt: atLocalTime(now, -2, 16, 35),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      // Plan 1 (-1d reconciled mixed): Riverside + CoolBrew delivered, Valley Grocers failed, Crescent Pharma returned
+      {
+        companyId,
+        deliveryId: deliveries[1].id,
+        loadPlanId: createdPlans[1].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.DELIVERED,
+        occurredAt: atLocalTime(now, -1, 10, 5),
+        recordedAt: atLocalTime(now, -1, 16, 50),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      {
+        companyId,
+        deliveryId: deliveries[2].id,
+        loadPlanId: createdPlans[1].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.DELIVERED,
+        occurredAt: atLocalTime(now, -1, 13, 25),
+        recordedAt: atLocalTime(now, -1, 16, 55),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      {
+        companyId,
+        deliveryId: deliveries[18].id,
+        loadPlanId: createdPlans[1].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.FAILED_ATTEMPT,
+        reasonCode: DeliveryFailureReason.RECIPIENT_UNAVAILABLE,
+        notes: 'No receiving staff at rear dock after 15 minutes.',
+        occurredAt: atLocalTime(now, -1, 11, 30),
+        recordedAt: atLocalTime(now, -1, 17, 0),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      {
+        companyId,
+        deliveryId: deliveries[3].id,
+        loadPlanId: createdPlans[1].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.RETURNED,
+        reasonCode: DeliveryFailureReason.DAMAGED_GOODS,
+        notes: 'Outer cartons crushed near pallet corner; returned for warehouse QA check.',
+        occurredAt: atLocalTime(now, -1, 15, 10),
+        recordedAt: atLocalTime(now, -1, 17, 5),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+      // Plan 2 (Today dispatched, partially recorded): FreshMart delivered; Harbor Seafood still awaiting
+      {
+        companyId,
+        deliveryId: deliveries[4].id,
+        loadPlanId: createdPlans[2].id,
+        attemptNumber: 1,
+        outcome: DeliveryExecutionOutcome.DELIVERED,
+        occurredAt: atLocalTime(now, 0, 10, 40),
+        recordedAt: atLocalTime(now, 0, 10, 45),
+        recordedByUserId: demoUserId,
+        recordedByLabel: 'demo-dispatcher@northwind.example',
+      },
+    ];
+    await tx.deliveryExecutionAttempt.createMany({ data: executionAttemptRows });
 
-    // 8. Seed 2 active Customer Tracking Links + milestones (so Customer Tracking UI & public page look rich)
+    // 8. Seed 3 active Customer Tracking Links + milestones (Delivered, In Transit, Failed Attempt)
     const trackingTargets = [
-      { deliveryIdx: 4, etaOffsetHours: 2, label: 'En route — Refrigerated Unit 04' },
-      { deliveryIdx: 6, etaOffsetHours: 4, label: 'Dispatched from Northwind Central Depot' },
+      { deliveryIdx: 4, etaOffsetHours: 2, label: 'Delivered at Cold Dock', state: 'DELIVERED' as const },
+      { deliveryIdx: 6, etaOffsetHours: 4, label: 'Dispatched from Northwind Central Depot', state: 'IN_TRANSIT' as const },
+      { deliveryIdx: 18, etaOffsetHours: -2, label: 'Delivery attempt unsuccessful', state: 'FAILED' as const },
     ];
     let trackingEventsCount = 0;
 
@@ -675,7 +845,10 @@ export async function resetDemoCompany(
           tokenCiphertext: encryptTrackingToken(rawToken),
           tokenPreview: maskTrackingToken(rawToken),
           status: TrackingLinkStatus.ACTIVE,
-          estimatedDeliveryAt: new Date(now.getTime() + target.etaOffsetHours * 60 * 60 * 1000),
+          estimatedDeliveryAt:
+            target.state === 'FAILED'
+              ? null
+              : new Date(now.getTime() + target.etaOffsetHours * 60 * 60 * 1000),
           expiresAt: addDays(now, 14),
           createdByUserId: demoUserId,
         },
@@ -689,7 +862,7 @@ export async function resetDemoCompany(
           title: 'Order confirmed at depot',
           description: 'Delivery scheduled for dispatch.',
           locationLabel: 'Northwind Central Depot',
-          occurredAt: subDays(now, 1),
+          occurredAt: subDays(now, 2),
           customerVisible: true,
           createdByUserId: demoUserId,
         },
@@ -698,23 +871,48 @@ export async function resetDemoCompany(
           deliveryId: deliv.id,
           eventType: TrackingEventType.DISPATCHED,
           title: 'Dispatched from depot',
-          description: target.label,
+          description: 'Carrier vehicle departed depot.',
           locationLabel: 'Northwind Central Depot',
-          occurredAt: atLocalTime(now, 0, 8, 15),
+          occurredAt:
+            target.state === 'FAILED' ? atLocalTime(now, -1, 8, 0) : atLocalTime(now, 0, 8, 15),
           customerVisible: true,
           createdByUserId: demoUserId,
         },
-        {
-          companyId,
-          deliveryId: deliv.id,
-          eventType: TrackingEventType.IN_TRANSIT,
-          title: 'In transit to destination',
-          description: 'Updated by dispatch control.',
-          locationLabel: 'Regional corridor',
-          occurredAt: atLocalTime(now, 0, 9, 30),
-          customerVisible: true,
-          createdByUserId: demoUserId,
-        },
+        target.state === 'DELIVERED'
+          ? {
+              companyId,
+              deliveryId: deliv.id,
+              eventType: TrackingEventType.DELIVERED,
+              title: 'Delivered',
+              description: 'Shipment delivered to destination.',
+              locationLabel: '45 Retail Ave, Cold Dock',
+              occurredAt: atLocalTime(now, 0, 10, 40),
+              customerVisible: true,
+              createdByUserId: demoUserId,
+            }
+          : target.state === 'FAILED'
+            ? {
+                companyId,
+                deliveryId: deliv.id,
+                eventType: TrackingEventType.DELIVERY_ATTEMPT_FAILED,
+                title: 'Delivery Attempt Unsuccessful',
+                description: 'Delivery could not be completed. Further updates will follow.',
+                locationLabel: null,
+                occurredAt: atLocalTime(now, -1, 11, 30),
+                customerVisible: true,
+                createdByUserId: demoUserId,
+              }
+            : {
+                companyId,
+                deliveryId: deliv.id,
+                eventType: TrackingEventType.IN_TRANSIT,
+                title: 'In transit to destination',
+                description: 'Updated by dispatch control.',
+                locationLabel: 'Regional corridor',
+                occurredAt: atLocalTime(now, 0, 9, 30),
+                customerVisible: true,
+                createdByUserId: demoUserId,
+              },
       ];
       await tx.deliveryTrackingEvent.createMany({ data: eventsForTarget });
       trackingEventsCount += eventsForTarget.length;
@@ -726,6 +924,16 @@ export async function resetDemoCompany(
         companyId,
         entityType: 'LOAD_PLAN',
         entityId: createdPlans[1].id,
+        type: 'LOAD_PLAN_COMPLETED',
+        message: 'Yesterday plan reconciled & closed: 2 delivered, 1 failed attempt, 1 returned.',
+        actorId: demoUserId,
+        actorLabel: 'demo-dispatcher@northwind.example',
+        createdAt: atLocalTime(now, -1, 17, 15),
+      },
+      {
+        companyId,
+        entityType: 'LOAD_PLAN',
+        entityId: createdPlans[2].id,
         type: 'LOAD_PLAN_DISPATCHED',
         message: 'Dispatched Reefer 04 with 2 chilled stops (Sarah Mitchell)',
         actorId: demoUserId,
@@ -735,7 +943,7 @@ export async function resetDemoCompany(
       {
         companyId,
         entityType: 'LOAD_PLAN',
-        entityId: createdPlans[2].id,
+        entityId: createdPlans[3].id,
         type: 'LOAD_PLAN_DISPATCHED',
         message: 'Dispatched Flatbed 03 with 2 industrial stops (Maria Santos)',
         actorId: demoUserId,
@@ -746,11 +954,21 @@ export async function resetDemoCompany(
         companyId,
         entityType: 'DELIVERY',
         entityId: deliveries[4].id,
-        type: 'TRACKING_LINK_GENERATED',
-        message: 'Customer tracking link created for FreshMart Supermarket',
+        type: 'DELIVERY_OUTCOME_RECORDED',
+        message: 'Attempt #1 recorded: Delivered.',
         actorId: demoUserId,
         actorLabel: 'demo-dispatcher@northwind.example',
-        createdAt: atLocalTime(now, 0, 8, 30),
+        createdAt: atLocalTime(now, 0, 10, 45),
+      },
+      {
+        companyId,
+        entityType: 'DELIVERY',
+        entityId: deliveries[10].id,
+        type: 'DELIVERY_REOPENED_FOR_REPLANNING',
+        message: 'Oakridge Hardware Co. reopened to PENDING for re-planning after business-closed attempt.',
+        actorId: demoUserId,
+        actorLabel: 'demo-dispatcher@northwind.example',
+        createdAt: atLocalTime(now, -1, 18, 0),
       },
     ];
     await tx.activityEvent.createMany({ data: activityRows });
@@ -787,6 +1005,7 @@ export async function resetDemoCompany(
         drivers: drivers.length,
         deliveries: deliveries.length,
         loadPlans: createdPlans.length,
+        executionAttempts: executionAttemptRows.length,
         trackingLinks: trackingTargets.length,
         trackingEvents: trackingEventsCount,
         activityEvents: activityRows.length,
