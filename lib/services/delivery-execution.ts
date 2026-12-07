@@ -8,7 +8,10 @@ import type { Prisma } from '@prisma/client';
 import { addMinutes, subDays } from 'date-fns';
 import { isValidUuid } from '@/lib/security/constants';
 import { planRef, recordActivity, summarizeNames, type ActivityActor, type ActivityInput } from './activity';
-import { recordLifecycleTrackingEvent } from './tracking';
+import {
+  recordLifecycleTrackingEvent,
+  recordLifecycleTrackingEvents,
+} from './tracking';
 
 export const EXECUTION_OUTCOMES = [
   'DELIVERED',
@@ -135,6 +138,8 @@ export interface ReconciliationSummary {
 export type ExecutionServiceResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; error: string; details?: Record<string, unknown> };
+
+const TX_OPTIONS = { timeout: 30000, maxWait: 15000 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type AnyDb = Record<string, any>;
@@ -791,7 +796,7 @@ export async function recordDeliveryExecutionOutcome(
         corrected: false,
         idempotent: false,
       };
-    });
+    }, TX_OPTIONS);
 
     return { ok: true, data };
   } catch (err) {
@@ -983,36 +988,29 @@ export async function recordBulkDeliveredOutcomes(
           },
         ];
 
-        for (const item of eligible) {
-          const priorCount: number = await tx.deliveryExecutionAttempt.count({
-            where: { companyId, deliveryId: item.id },
-          });
-          const attemptNumber = priorCount + 1;
-
-          try {
-            await tx.deliveryExecutionAttempt.create({
-              data: {
-                companyId,
-                deliveryId: item.id,
-                loadPlanId,
-                attemptNumber,
-                outcome: 'DELIVERED',
-                reasonCode: null,
-                reasonDetail: null,
-                notes: clean.notes,
-                occurredAt: clean.occurredAt,
-                recordedAt: now,
-                recordedByUserId: actor?.userId ?? null,
-                recordedByLabel: actor?.label ?? null,
-              },
-            });
-          } catch (err) {
-            if (isUniqueConstraintError(err)) {
-              throw new ExecutionError(409, CONCURRENT_MODIFICATION);
-            }
-            throw err;
+        const priorCountByDelivery = new Map<string, number>();
+        if (typeof tx.deliveryExecutionAttempt.findMany === 'function') {
+          const priorRows = (await tx.deliveryExecutionAttempt.findMany({
+            where: { companyId, deliveryId: { in: updatedIds } },
+            select: { deliveryId: true },
+          })) as { deliveryId: string }[];
+          for (const row of priorRows) {
+            priorCountByDelivery.set(
+              row.deliveryId,
+              (priorCountByDelivery.get(row.deliveryId) ?? 0) + 1
+            );
           }
+        } else {
+          for (const item of eligible) {
+            const c: number = await tx.deliveryExecutionAttempt.count({
+              where: { companyId, deliveryId: item.id },
+            });
+            priorCountByDelivery.set(item.id, c);
+          }
+        }
 
+        const attemptRows = eligible.map((item) => {
+          const attemptNumber = (priorCountByDelivery.get(item.id) ?? 0) + 1;
           events.push({
             entityType: 'DELIVERY',
             entityId: item.id,
@@ -1020,8 +1018,39 @@ export async function recordBulkDeliveredOutcomes(
             message: `Attempt #${attemptNumber} recorded on plan ${ref}: Delivered.`,
             metadata: { loadPlanId, attemptNumber, outcome: 'DELIVERED', bulk: true },
           });
+          return {
+            companyId,
+            deliveryId: item.id,
+            loadPlanId,
+            attemptNumber,
+            outcome: 'DELIVERED' as const,
+            reasonCode: null,
+            reasonDetail: null,
+            notes: clean.notes,
+            occurredAt: clean.occurredAt,
+            recordedAt: now,
+            recordedByUserId: actor?.userId ?? null,
+            recordedByLabel: actor?.label ?? null,
+          };
+        });
 
-          await recordLifecycleTrackingEvent(tx, {
+        try {
+          if (typeof tx.deliveryExecutionAttempt.createMany === 'function') {
+            await tx.deliveryExecutionAttempt.createMany({ data: attemptRows });
+          } else {
+            for (const row of attemptRows) {
+              await tx.deliveryExecutionAttempt.create({ data: row });
+            }
+          }
+        } catch (err) {
+          if (isUniqueConstraintError(err)) {
+            throw new ExecutionError(409, CONCURRENT_MODIFICATION);
+          }
+          throw err;
+        }
+
+        const trackingEvents: Parameters<typeof recordLifecycleTrackingEvents>[1] = eligible.map(
+          (item) => ({
             companyId,
             deliveryId: item.id,
             eventType: 'DELIVERED',
@@ -1029,8 +1058,9 @@ export async function recordBulkDeliveredOutcomes(
             description: 'Shipment delivered to destination.',
             locationLabel: item.deliveryAddress || null,
             createdByUserId: actor?.userId ?? null,
-          });
-        }
+          })
+        );
+        await recordLifecycleTrackingEvents(tx, trackingEvents);
 
         await recordActivity(tx, companyId, actor, events);
       }
@@ -1040,7 +1070,7 @@ export async function recordBulkDeliveredOutcomes(
         alreadyRecordedIds,
         skipped,
       };
-    });
+    }, TX_OPTIONS);
 
     return { ok: true, data };
   } catch (err) {
@@ -1245,7 +1275,7 @@ export async function reconcileAndCloseLoadPlan(
         actor,
         now: options?.now,
       });
-    });
+    }, TX_OPTIONS);
 
     return {
       ok: true,
@@ -1470,7 +1500,7 @@ export async function recoverDeliveryAfterFailure(
           ? new Date(delivery.scheduledDate).toISOString()
           : null,
       };
-    });
+    }, TX_OPTIONS);
 
     return { ok: true, data };
   } catch (err) {

@@ -556,20 +556,49 @@ export async function recordLifecycleTrackingEvent(
     createdByUserId?: string | null
   }
 ): Promise<void> {
-  if (!tx?.deliveryTrackingEvent?.create) return
+  return recordLifecycleTrackingEvents(tx, [params])
+}
+
+/**
+ * Record a batch of automatic customer-visible lifecycle milestones inside an
+ * existing transaction using `createMany` when available (avoiding N+1 round-trips
+ * across remote connection poolers) with a fallback to individual `create` for mocks.
+ */
+export async function recordLifecycleTrackingEvents(
+  tx: AnyDb,
+  events: Array<{
+    companyId: string
+    deliveryId: string
+    eventType: TrackingEventTypeValue
+    title: string
+    description?: string | null
+    locationLabel?: string | null
+    createdByUserId?: string | null
+  }>
+): Promise<void> {
+  if (events.length === 0) return
+
+  const rows = events.map((params) => ({
+    companyId: params.companyId,
+    deliveryId: params.deliveryId,
+    eventType: params.eventType,
+    title: sanitizeCustomerText(params.title, 120) || 'Shipment Update',
+    description: params.description ? sanitizeCustomerText(params.description, 500) : null,
+    locationLabel: params.locationLabel ? sanitizeCustomerText(params.locationLabel, 120) : null,
+    createdByUserId: params.createdByUserId ?? null,
+    customerVisible: true,
+  }))
+
   try {
-    await tx.deliveryTrackingEvent.create({
-      data: {
-        companyId: params.companyId,
-        deliveryId: params.deliveryId,
-        eventType: params.eventType,
-        title: sanitizeCustomerText(params.title, 120) || 'Shipment Update',
-        description: params.description ? sanitizeCustomerText(params.description, 500) : null,
-        locationLabel: params.locationLabel ? sanitizeCustomerText(params.locationLabel, 120) : null,
-        createdByUserId: params.createdByUserId ?? null,
-        customerVisible: true,
-      },
-    })
+    if (typeof tx?.deliveryTrackingEvent?.createMany === 'function') {
+      await tx.deliveryTrackingEvent.createMany({ data: rows })
+      return
+    }
+    if (typeof tx?.deliveryTrackingEvent?.create === 'function') {
+      for (const row of rows) {
+        await tx.deliveryTrackingEvent.create({ data: row })
+      }
+    }
   } catch {
     // Graceful degradation if migration has not yet been applied
   }

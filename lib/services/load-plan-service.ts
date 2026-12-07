@@ -29,7 +29,7 @@ import {
   dispatchableDeliveries,
 } from './load-plan-lifecycle'
 import { recordActivity, summarizeNames, planRef, type ActivityActor, type ActivityInput } from './activity'
-import { recordLifecycleTrackingEvent } from './tracking'
+import { recordLifecycleTrackingEvents } from './tracking'
 import { executeReconciliationInTx, ExecutionError } from './delivery-execution'
 import { format } from 'date-fns'
 
@@ -56,7 +56,7 @@ export class LoadPlanError extends Error {
 const CONCURRENT_MODIFICATION =
   'The load plan or its deliveries were modified by another request. Reload and try again.'
 
-const TX_OPTIONS = { timeout: 15000, maxWait: 10000 }
+const TX_OPTIONS = { timeout: 30000, maxWait: 15000 }
 
 export const PLAN_DETAIL_INCLUDE = {
   truck: true,
@@ -302,6 +302,7 @@ export async function createLoadPlan(
           metadata: { deliveryIds: items },
         })
 
+        const trackingEvents: Parameters<typeof recordLifecycleTrackingEvents>[1] = []
         for (const id of items) {
           events.push({
             entityType: 'DELIVERY',
@@ -310,7 +311,7 @@ export async function createLoadPlan(
             message: `Allocated to load plan ${ref}${sourceSuffix}.`,
             metadata: { loadPlanId: plan.id },
           })
-          await recordLifecycleTrackingEvent(tx, {
+          trackingEvents.push({
             companyId,
             deliveryId: id,
             eventType: 'DELIVERY_ASSIGNED',
@@ -318,6 +319,7 @@ export async function createLoadPlan(
             description: `Shipment scheduled on dispatch plan for ${format(date, 'MMM d, yyyy')}.`,
           })
         }
+        await recordLifecycleTrackingEvents(tx, trackingEvents)
       }
 
       await recordActivity(tx, companyId, actor, events)
@@ -536,6 +538,7 @@ async function applyEdit(
           message: `Added ${toAssign.length} ${toAssign.length === 1 ? 'delivery' : 'deliveries'}: ${summarizeNames(toAssign.map(id => nameOf.get(id) ?? 'Unknown'))}.`,
           metadata: { deliveryIds: toAssign },
         })
+        const trackingEvents: Parameters<typeof recordLifecycleTrackingEvents>[1] = []
         for (const id of toAssign) {
           events.push({
             entityType: 'DELIVERY',
@@ -544,7 +547,7 @@ async function applyEdit(
             message: `Allocated to load plan ${ref}.`,
             metadata: { loadPlanId: plan.id },
           })
-          await recordLifecycleTrackingEvent(tx, {
+          trackingEvents.push({
             companyId,
             deliveryId: id,
             eventType: 'DELIVERY_ASSIGNED',
@@ -552,6 +555,7 @@ async function applyEdit(
             description: `Shipment scheduled on dispatch plan for ${format(plan.date, 'MMM d, yyyy')}.`,
           })
         }
+        await recordLifecycleTrackingEvents(tx, trackingEvents)
       }
       if (toRelease.length > 0) {
         events.push({
@@ -658,6 +662,7 @@ async function applyTransition(
       message: `Plan ${ref} dispatched with ${truck?.name ?? 'truck'} and ${driver?.name ?? 'driver'} — ${active.length} ${active.length === 1 ? 'delivery' : 'deliveries'} in transit.`,
       metadata: { deliveryIds: active.map(d => d.id) },
     })
+    const trackingEvents: Parameters<typeof recordLifecycleTrackingEvents>[1] = []
     for (const d of active) {
       events.push({
         entityType: 'DELIVERY',
@@ -666,7 +671,7 @@ async function applyTransition(
         message: `In transit on dispatched plan ${ref}.`,
         metadata: { loadPlanId: plan.id },
       })
-      await recordLifecycleTrackingEvent(tx, {
+      trackingEvents.push({
         companyId,
         deliveryId: d.id,
         eventType: 'IN_TRANSIT',
@@ -674,6 +679,7 @@ async function applyTransition(
         description: 'Carrier vehicle has departed and your shipment is en route.',
       })
     }
+    await recordLifecycleTrackingEvents(tx, trackingEvents)
     return
   }
 
