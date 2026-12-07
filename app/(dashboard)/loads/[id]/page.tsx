@@ -100,7 +100,7 @@ export default async function LoadPlanBuilderPage({
                 companyId: company.id,
                 status: 'PENDING',
                 isArchived: false,
-                loadPlanItems: { none: {} },
+                loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
               },
               include: {
                 items: { orderBy: { sortOrder: 'asc' } },

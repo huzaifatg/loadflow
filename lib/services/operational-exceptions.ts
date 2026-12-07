@@ -19,6 +19,8 @@ export type ExceptionType =
   | 'PLAN_CANCELLED_ITEMS'
   | 'PLAN_EMPTY'
   | 'PLAN_DISPATCH_OVERDUE_COMPLETION'
+  | 'DELIVERY_FAILED_FOLLOWUP'
+  | 'DELIVERY_RETURNED_FOLLOWUP'
   | 'DELIVERY_OVERDUE'
   | 'DELIVERY_DUE_SOON'
   | 'PENDING_QUEUE'
@@ -56,6 +58,7 @@ export interface ExceptionSnapshot {
     deliveries: { id: string; customerName: string; status: string; weight: number }[]
   }[]
   pendingDeliveries: { id: string; customerName: string; scheduledDate: Date | null }[]
+  followUpDeliveries?: { id: string; customerName: string; status: string; updatedAt?: Date | string }[]
 }
 
 export const SEVERITY_ORDER: Record<ExceptionSeverity, number> = { critical: 0, warning: 1, info: 2 }
@@ -103,11 +106,11 @@ export function deriveExceptions(snapshot: ExceptionSnapshot, now: Date): Operat
       add({
         type: 'PLAN_DISPATCH_OVERDUE_COMPLETION',
         severity: 'warning',
-        title: 'Dispatched plan not completed',
-        description: `${entity.label} was dispatched for ${dateLabel} and has not been marked completed. Truck and driver stay locked until it is.`,
+        title: 'Dispatched plan awaiting reconciliation',
+        description: `${entity.label} was dispatched for ${dateLabel} and has not been reconciled and closed. Truck and driver stay locked until execution outcomes are recorded.`,
         entity,
         related: [...truckRef, ...driverRef],
-        action: { label: 'Complete plan', href },
+        action: { label: 'Reconcile & close', href },
         date: plan.date.toISOString(),
       })
     }
@@ -263,6 +266,33 @@ export function deriveExceptions(snapshot: ExceptionSnapshot, now: Date): Operat
     })
   }
 
+  for (const d of snapshot.followUpDeliveries ?? []) {
+    const href = `/deliveries/${d.id}`
+    const entity: ExceptionEntityRef = { kind: 'delivery', id: d.id, label: d.customerName, href }
+    const dateIso = d.updatedAt ? new Date(d.updatedAt).toISOString() : undefined
+    if (d.status === 'RETURNED') {
+      add({
+        type: 'DELIVERY_RETURNED_FOLLOWUP',
+        severity: 'critical',
+        title: 'Returned shipment requires review',
+        description: `${d.customerName} was returned during execution and requires manual review before re-planning or cancellation.`,
+        entity,
+        action: { label: 'Review return', href },
+        date: dateIso,
+      })
+    } else if (d.status === 'FAILED') {
+      add({
+        type: 'DELIVERY_FAILED_FOLLOWUP',
+        severity: 'warning',
+        title: 'Failed delivery awaiting follow-up',
+        description: `${d.customerName} was marked unsuccessful on dispatch and needs to be reopened for re-planning or cancelled.`,
+        entity,
+        action: { label: 'Recover delivery', href },
+        date: dateIso,
+      })
+    }
+  }
+
   return [...out.values()].sort(
     (a, b) =>
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity] ||
@@ -290,7 +320,7 @@ export async function getOperationalExceptions(
   companyId: string,
   now: Date = new Date(),
 ): Promise<OperationalException[]> {
-  const [plans, pending] = await Promise.all([
+  const [plans, pending, followUp] = await Promise.all([
     db.loadPlan.findMany({
       where: { companyId, status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } },
       select: {
@@ -308,6 +338,10 @@ export async function getOperationalExceptions(
       where: { companyId, status: 'PENDING', isArchived: false },
       select: { id: true, customerName: true, scheduledDate: true },
     }),
+    db.delivery.findMany({
+      where: { companyId, status: { in: ['FAILED', 'RETURNED'] }, isArchived: false },
+      select: { id: true, customerName: true, status: true, updatedAt: true },
+    }),
   ])
 
   return deriveExceptions(
@@ -324,6 +358,7 @@ export async function getOperationalExceptions(
           .map(d => ({ id: d.id, customerName: d.customerName, status: d.status, weight: Number(d.weight) })),
       })),
       pendingDeliveries: pending,
+      followUpDeliveries: followUp,
     },
     now,
   )

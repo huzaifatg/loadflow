@@ -816,7 +816,7 @@ export async function getOperationalIntelligence(
   const opDay = hasDateFilter ? parseOperatingDate(options.date) : null
   const now = options.now ?? new Date()
 
-  const [plans, fetchedPending] = await Promise.all([
+  const [plans, fetchedPending, followUpDeliveries] = await Promise.all([
     db.loadPlan.findMany({
       where: buildPlanQueryWhere(companyId, opDay),
       include: {
@@ -862,6 +862,12 @@ export async function getOperationalIntelligence(
           where: { companyId, status: 'PENDING', isArchived: false },
           select: { id: true, customerName: true, scheduledDate: true },
         }),
+    options.pendingDeliveries !== undefined
+      ? Promise.resolve([])
+      : db.delivery.findMany({
+          where: { companyId, status: { in: ['FAILED', 'RETURNED'] }, isArchived: false },
+          select: { id: true, customerName: true, status: true, updatedAt: true },
+        }),
   ])
 
   const snapshots: ConflictPlanSnapshot[] = plans.map((p) => ({
@@ -897,6 +903,7 @@ export async function getOperationalIntelligence(
           deliveries: s.deliveries,
         })),
       pendingDeliveries: fetchedPending,
+      followUpDeliveries,
     },
     now,
   )

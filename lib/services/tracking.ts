@@ -25,6 +25,9 @@ export const TRACKING_EVENT_TYPES = [
   'ARRIVED_AT_DESTINATION',
   'OUT_FOR_DELIVERY',
   'DELIVERED',
+  'DELIVERY_ATTEMPT_FAILED',
+  'DELIVERY_RETURNED',
+  'DELIVERY_REOPENED',
   'DELIVERY_CANCELLED',
   'DELAY_NOTICE',
   'MANUAL_UPDATE',
@@ -149,7 +152,7 @@ export interface PublicProgressStep {
 }
 
 export interface PublicProgressSummary {
-  status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
+  status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'RETURNED' | 'CANCELLED'
   statusLabel: string
   headline: string
   isCancelled: boolean
@@ -192,6 +195,36 @@ export function derivePublicProgress(status: string): PublicProgressSummary {
       isDelivered: false,
       currentStepIndex: -1,
       steps: baseSteps.map((s) => ({ ...s, state: 'UPCOMING' as const })),
+    }
+  }
+
+  if (status === 'FAILED') {
+    return {
+      status: 'FAILED',
+      statusLabel: 'Delivery Attempt Unsuccessful',
+      headline: 'Delivery could not be completed. Further updates will follow.',
+      isCancelled: false,
+      isDelivered: false,
+      currentStepIndex: 2,
+      steps: baseSteps.map((step, idx) => ({
+        ...step,
+        state: idx < 2 ? 'COMPLETED' : idx === 2 ? 'CURRENT' : 'UPCOMING',
+      })),
+    }
+  }
+
+  if (status === 'RETURNED') {
+    return {
+      status: 'RETURNED',
+      statusLabel: 'Returned to Sender',
+      headline: 'This shipment could not be delivered and was returned to the dispatch facility.',
+      isCancelled: false,
+      isDelivered: false,
+      currentStepIndex: 2,
+      steps: baseSteps.map((step, idx) => ({
+        ...step,
+        state: idx <= 2 ? 'COMPLETED' : 'UPCOMING',
+      })),
     }
   }
 
@@ -253,7 +286,7 @@ export interface PublicTrackingDTO {
   tracking: {
     reference: string
     recipientName: string
-    status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED'
+    status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'RETURNED' | 'CANCELLED'
     statusLabel: string
     headline: string
     origin: string | null
@@ -1115,19 +1148,51 @@ export async function resolvePublicTrackingByToken(
     events,
   })
 
-  // Determine actual delivered timestamp if delivered
-  const deliveredEvent = milestones.find((m) => m.eventType === 'DELIVERED')
+  // Determine actual delivered timestamp only when status is genuinely DELIVERED
+  const deliveredEvents = milestones.filter((m) => m.eventType === 'DELIVERED')
+  const latestDeliveredEvent = deliveredEvents[deliveredEvents.length - 1]
   const deliveredAt =
     delivery.status === 'DELIVERED'
-      ? (deliveredEvent?.timestamp ?? new Date(delivery.updatedAt).toISOString())
+      ? (latestDeliveredEvent?.timestamp ?? new Date(delivery.updatedAt).toISOString())
       : null
 
-  // Determine ETA: use explicit link.estimatedDeliveryAt when set, or scheduledDate if available
-  const estimatedDeliveryAt = link.estimatedDeliveryAt
-    ? new Date(link.estimatedDeliveryAt).toISOString()
-    : delivery.scheduledDate
-      ? new Date(delivery.scheduledDate).toISOString()
-      : null
+  // Do not promise an outdated ETA after an unsuccessful attempt or before re-scheduling
+  const latestFailureOrReopen = [...events]
+    .reverse()
+    .find(
+      (e) =>
+        e.eventType === 'DELIVERY_ATTEMPT_FAILED' ||
+        e.eventType === 'DELIVERY_RETURNED' ||
+        e.eventType === 'DELIVERY_REOPENED'
+    )
+
+  let estimatedDeliveryAt: string | null = null
+  if (
+    delivery.status !== 'FAILED' &&
+    delivery.status !== 'RETURNED' &&
+    delivery.status !== 'CANCELLED'
+  ) {
+    if (latestFailureOrReopen) {
+      const eventTime = new Date(latestFailureOrReopen.occurredAt).getTime()
+      if (
+        link.estimatedDeliveryAt &&
+        new Date(link.estimatedDeliveryAt).getTime() > eventTime
+      ) {
+        estimatedDeliveryAt = new Date(link.estimatedDeliveryAt).toISOString()
+      } else if (
+        delivery.scheduledDate &&
+        new Date(delivery.scheduledDate).getTime() > eventTime
+      ) {
+        estimatedDeliveryAt = new Date(delivery.scheduledDate).toISOString()
+      }
+    } else {
+      estimatedDeliveryAt = link.estimatedDeliveryAt
+        ? new Date(link.estimatedDeliveryAt).toISOString()
+        : delivery.scheduledDate
+          ? new Date(delivery.scheduledDate).toISOString()
+          : null
+    }
+  }
 
   return {
     ok: true,

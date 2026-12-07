@@ -30,6 +30,7 @@ import {
 } from './load-plan-lifecycle'
 import { recordActivity, summarizeNames, planRef, type ActivityActor, type ActivityInput } from './activity'
 import { recordLifecycleTrackingEvent } from './tracking'
+import { executeReconciliationInTx, ExecutionError } from './delivery-execution'
 import { format } from 'date-fns'
 
 type Tx = Prisma.TransactionClient
@@ -71,6 +72,9 @@ export const PLAN_DETAIL_INCLUDE = {
     },
     orderBy: { sortOrder: 'asc' },
   },
+  executionAttempts: {
+    orderBy: { recordedAt: 'desc' },
+  },
 } satisfies Prisma.LoadPlanInclude
 
 async function run<T>(fn: () => Promise<{ data: T; warnings?: DateWarning[] }>): Promise<ServiceResult<T>> {
@@ -84,6 +88,13 @@ async function run<T>(fn: () => Promise<{ data: T; warnings?: DateWarning[] }>):
         status: err.status,
         error: err.message,
         ...(err.reasons ? { reasons: err.reasons } : {}),
+      }
+    }
+    if (err instanceof ExecutionError) {
+      return {
+        ok: false,
+        status: err.status,
+        error: err.message,
       }
     }
     throw err
@@ -393,7 +404,7 @@ export async function updateLoadPlan(
       } else if (isStatusChange) {
         const t = validateTransition(plan.status, status)
         if (!t.ok) throw new LoadPlanError(400, t.error)
-        await applyTransition(tx, companyId, plan, status as string, notes, events)
+        await applyTransition(tx, companyId, plan, status as string, notes, events, actor)
       } else if (notes !== undefined) {
         await guardedPlanUpdate(tx, companyId, plan.id, plan.status, { notes })
         events.push({
@@ -579,6 +590,7 @@ async function applyTransition(
   to: string,
   notes: string | null | undefined,
   events: ActivityInput[] = [],
+  actor?: ActivityActor | null,
 ) {
   const itemIds = plan.items.map(i => i.deliveryId)
   const notesData = notes !== undefined ? { notes } : {}
@@ -627,7 +639,11 @@ async function applyTransition(
       throw new LoadPlanError(409, `Cannot dispatch: ${reasons.join(' ')}`, reasons)
     }
 
-    await guardedPlanUpdate(tx, companyId, plan.id, 'READY', { status: 'DISPATCHED', ...notesData })
+    await guardedPlanUpdate(tx, companyId, plan.id, 'READY', {
+      status: 'DISPATCHED',
+      dispatchedAt: new Date(),
+      ...notesData,
+    })
     const res = await tx.delivery.updateMany({
       where: { id: { in: active.map(d => d.id) }, companyId, status: 'ASSIGNED' },
       data: { status: 'IN_TRANSIT' },
@@ -662,53 +678,10 @@ async function applyTransition(
   }
 
   if (to === 'COMPLETED') {
-    await guardedPlanUpdate(tx, companyId, plan.id, 'DISPATCHED', { status: 'COMPLETED', ...notesData })
-    let deliveredIds: string[] = []
-    if (itemIds.length > 0) {
-      const inTransit = await tx.delivery.findMany({
-        where: { id: { in: itemIds }, companyId, status: 'IN_TRANSIT' },
-        select: { id: true },
-      })
-      deliveredIds = inTransit.map(d => d.id)
-      await tx.delivery.updateMany({
-        where: { id: { in: itemIds }, companyId, status: 'IN_TRANSIT' },
-        data: { status: 'DELIVERED' },
-      })
-    }
-    // Only release statuses this lifecycle set; never clobber MAINTENANCE / OFF_DUTY.
-    await tx.truck.updateMany({
-      where: { id: plan.truckId, companyId, status: 'IN_USE' },
-      data: { status: 'AVAILABLE' },
+    await executeReconciliationInTx(tx, companyId, plan.id, {
+      notes,
+      actor,
     })
-    if (plan.driverId) {
-      await tx.driver.updateMany({
-        where: { id: plan.driverId, companyId, status: 'ON_TRIP' },
-        data: { status: 'AVAILABLE' },
-      })
-    }
-    events.push({
-      entityType: 'LOAD_PLAN',
-      entityId: plan.id,
-      type: 'LOAD_PLAN_COMPLETED',
-      message: `Plan ${ref} completed — ${deliveredIds.length} ${deliveredIds.length === 1 ? 'delivery' : 'deliveries'} delivered; truck and driver released.`,
-      metadata: { deliveryIds: deliveredIds },
-    })
-    for (const id of deliveredIds) {
-      events.push({
-        entityType: 'DELIVERY',
-        entityId: id,
-        type: 'DELIVERY_DELIVERED',
-        message: `Delivered via plan ${ref}.`,
-        metadata: { loadPlanId: plan.id },
-      })
-      await recordLifecycleTrackingEvent(tx, {
-        companyId,
-        deliveryId: id,
-        eventType: 'DELIVERED',
-        title: 'Delivered',
-        description: 'Shipment successfully delivered to destination.',
-      })
-    }
     return
   }
 

@@ -10,7 +10,7 @@
 export const LOAD_PLAN_STATUSES = ['DRAFT', 'READY', 'DISPATCHED', 'COMPLETED'] as const
 export type LoadPlanStatusValue = typeof LOAD_PLAN_STATUSES[number]
 
-export const DELIVERY_STATUSES = ['PENDING', 'ASSIGNED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED'] as const
+export const DELIVERY_STATUSES = ['PENDING', 'ASSIGNED', 'IN_TRANSIT', 'DELIVERED', 'FAILED', 'RETURNED', 'CANCELLED'] as const
 export type DeliveryStatusValue = typeof DELIVERY_STATUSES[number]
 
 export const TRUCK_STATUSES = ['AVAILABLE', 'IN_USE', 'MAINTENANCE'] as const

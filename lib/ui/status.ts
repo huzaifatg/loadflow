@@ -65,13 +65,57 @@ export const DELIVERY_STATUS_META: Record<string, StatusMeta> = {
   DELIVERED: {
     label: 'Delivered',
     tone: 'success',
-    description: 'Completed via its load plan.',
+    description: 'Execution outcome recorded as delivered.',
+  },
+  FAILED: {
+    label: 'Failed',
+    tone: 'warning',
+    description: 'Unsuccessful delivery attempt — requires follow-up or re-planning.',
+  },
+  RETURNED: {
+    label: 'Returned',
+    tone: 'danger',
+    description: 'Returned shipment — requires review before re-planning or cancelling.',
   },
   CANCELLED: {
     label: 'Cancelled',
     tone: 'danger',
     description: 'Cancelled by a dispatcher.',
   },
+};
+
+export const EXECUTION_OUTCOME_META: Record<string, StatusMeta> = {
+  DELIVERED: {
+    label: 'Delivered',
+    tone: 'success',
+    description: 'Successfully delivered to the recipient.',
+  },
+  FAILED_ATTEMPT: {
+    label: 'Failed Attempt',
+    tone: 'warning',
+    description: 'Delivery was attempted but could not be completed.',
+  },
+  RETURNED: {
+    label: 'Returned',
+    tone: 'danger',
+    description: 'Shipment was returned to depot and requires review.',
+  },
+  NOT_ATTEMPTED: {
+    label: 'Not Attempted',
+    tone: 'neutral',
+    description: 'Stop was not reached before end of run.',
+  },
+};
+
+export const FAILURE_REASON_LABELS: Record<string, string> = {
+  RECIPIENT_UNAVAILABLE: 'Recipient unavailable',
+  BUSINESS_CLOSED: 'Business closed',
+  INCORRECT_ADDRESS: 'Incorrect or incomplete address',
+  DELIVERY_REFUSED: 'Delivery refused',
+  DAMAGED_GOODS: 'Damaged goods',
+  VEHICLE_OR_OPERATIONAL_ISSUE: 'Vehicle or operational issue',
+  INSUFFICIENT_TIME: 'Insufficient time on route',
+  OTHER: 'Other',
 };
 
 export const TRUCK_STATUS_META: Record<string, StatusMeta> = {
@@ -252,7 +296,7 @@ export const LIFECYCLE_STEPS = [
   {
     status: 'COMPLETED',
     label: 'Completed',
-    description: 'All deliveries fulfilled and resources released',
+    description: 'All stops reconciled, outcomes recorded, and resources released',
   },
 ] as const;
 
