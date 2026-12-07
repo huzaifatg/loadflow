@@ -167,9 +167,17 @@ export default async function DashboardPage() {
   const delAssigned = countBy(deliveryGroups, 'ASSIGNED');
   const delInTransit = countBy(deliveryGroups, 'IN_TRANSIT');
   const delDelivered = countBy(deliveryGroups, 'DELIVERED');
+  const delFailed = countBy(deliveryGroups, 'FAILED');
+  const delReturned = countBy(deliveryGroups, 'RETURNED');
   const delCancelled = countBy(deliveryGroups, 'CANCELLED');
   const totalDeliveries =
-    delPending + delAssigned + delInTransit + delDelivered + delCancelled;
+    delPending +
+    delAssigned +
+    delInTransit +
+    delDelivered +
+    delFailed +
+    delReturned +
+    delCancelled;
 
   // LoadPlan counts
   const planDraft = countBy(loadPlanGroups, 'DRAFT');
@@ -483,10 +491,24 @@ export default async function DashboardPage() {
                   href: '/deliveries?status=DELIVERED',
                 },
                 {
+                  key: 'FAILED',
+                  label: 'Failed',
+                  count: delFailed,
+                  tone: 'warning',
+                  href: '/deliveries?status=FAILED',
+                },
+                {
+                  key: 'RETURNED',
+                  label: 'Returned',
+                  count: delReturned,
+                  tone: 'danger',
+                  href: '/deliveries?status=RETURNED',
+                },
+                {
                   key: 'CANCELLED',
                   label: 'Cancelled',
                   count: delCancelled,
-                  tone: 'danger',
+                  tone: 'neutral',
                   href: '/deliveries?status=CANCELLED',
                 },
               ]}

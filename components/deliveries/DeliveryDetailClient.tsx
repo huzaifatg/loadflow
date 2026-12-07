@@ -72,7 +72,11 @@ export function DeliveryDetailClient({
   const deliveryItems = delivery.items || [];
   const hasItems = deliveryItems.length > 0;
   const weightValue = toNumber(delivery.weight);
-  const assignedPlan = delivery.loadPlanItems?.[0]?.loadPlan;
+  const activePlanItem = (delivery.loadPlanItems || []).find((lpi) =>
+    ['DRAFT', 'READY', 'DISPATCHED'].includes(lpi.loadPlan.status)
+  );
+  const assignedPlan = activePlanItem?.loadPlan ?? delivery.loadPlanItems?.[0]?.loadPlan;
+  const hasActivePlan = Boolean(activePlanItem);
 
   const [formData, setFormData] = useState({
     customerName: delivery.customerName,
@@ -286,8 +290,8 @@ export function DeliveryDetailClient({
           <span>
             Delivery status transitions (<strong>PENDING</strong> →{' '}
             <strong>ASSIGNED</strong> → <strong>IN_TRANSIT</strong> →{' '}
-            <strong>DELIVERED</strong>) are automatically governed by the assigned
-            Load Plan&apos;s lifecycle.
+            <strong>DELIVERED / FAILED / RETURNED</strong>) are driven by load
+            plan dispatch, execution outcomes, and post-closure recovery.
           </span>
         </div>
         {assignedPlan ? (
@@ -297,7 +301,8 @@ export function DeliveryDetailClient({
           >
             <ClipboardList className="h-3.5 w-3.5" />
             <span>
-              Assigned to Plan #{assignedPlan.id.slice(-6).toUpperCase()}
+              {hasActivePlan ? 'Assigned to Plan' : 'Previous Plan'} #
+              {assignedPlan.id.slice(-6).toUpperCase()}
               {assignedPlan.truck ? ` (${assignedPlan.truck.name})` : ''}
             </span>
             <ArrowRight className="h-3 w-3" />

@@ -14,9 +14,14 @@ import {
 import { PageHeader } from '@/components/ui/PageHeader';
 import { AllocationPanel } from '@/components/loads/AllocationPanel';
 import {
+  LoadExecutionPanel,
+  type ExecutionStopView,
+} from '@/components/loads/LoadExecutionPanel';
+import {
   LoadPlanActions,
   DraftDriverSelector,
 } from '@/components/loads/LoadPlanActions';
+import { computeReconciliationSummary } from '@/lib/services/delivery-execution';
 import { StatusBadge, Badge } from '@/components/ui/Badge';
 import { ButtonLink } from '@/components/ui/Button';
 import { CapacityBar } from '@/components/ui/CapacityBar';
@@ -88,6 +93,9 @@ export default async function LoadPlanBuilderPage({
               },
             },
             orderBy: { sortOrder: 'asc' },
+          },
+          executionAttempts: {
+            orderBy: { recordedAt: 'desc' },
           },
         },
       });
@@ -188,8 +196,61 @@ export default async function LoadPlanBuilderPage({
 
   const currentStepIdx = getLifecycleStepIndex(loadPlan.status);
   const isDraft = loadPlan.status === 'DRAFT';
+  const isExecutionPhase =
+    loadPlan.status === 'DISPATCHED' || loadPlan.status === 'COMPLETED';
   const hasDriver = Boolean(loadPlan.driverId);
   const hasStops = initialAssigned.length > 0;
+
+  const attemptByDeliveryId = new Map(
+    (loadPlan.executionAttempts || []).map((a) => [a.deliveryId, a])
+  );
+
+  const executionStops: ExecutionStopView[] = loadPlan.items.map((item) => {
+    const attempt = attemptByDeliveryId.get(item.delivery.id) ?? null;
+    const corrections = Array.isArray(attempt?.correctionHistory)
+      ? attempt.correctionHistory.length
+      : 0;
+    return {
+      deliveryId: item.delivery.id,
+      sortOrder: item.sortOrder,
+      customerName: item.delivery.customerName,
+      deliveryAddress: item.delivery.deliveryAddress,
+      weight: toNumber(item.delivery.weight),
+      itemCount: item.delivery._count?.items || 0,
+      itemSummary: getItemSummary(item.delivery.items || []),
+      currentStatus: item.delivery.status,
+      attempt: attempt
+        ? {
+            id: attempt.id,
+            attemptNumber: attempt.attemptNumber,
+            outcome: attempt.outcome,
+            reasonCode: attempt.reasonCode,
+            reasonDetail: attempt.reasonDetail,
+            notes: attempt.notes,
+            occurredAt: attempt.occurredAt
+              ? attempt.occurredAt.toISOString()
+              : null,
+            recordedAt: attempt.recordedAt.toISOString(),
+            recordedByLabel: attempt.recordedByLabel,
+            correctionCount: corrections,
+          }
+        : null,
+    };
+  });
+
+  const reconciliationSummary = computeReconciliationSummary(
+    executionStops.map((s) => ({
+      deliveryId: s.deliveryId,
+      customerName: s.customerName,
+      status: s.currentStatus,
+    })),
+    executionStops
+      .filter((s) => s.attempt !== null)
+      .map((s) => ({
+        deliveryId: s.deliveryId,
+        outcome: s.attempt!.outcome,
+      }))
+  );
 
   return (
     <div className="space-y-5">
@@ -224,6 +285,16 @@ export default async function LoadPlanBuilderPage({
           hasDriver={hasDriver}
           deliveryCount={initialAssigned.length}
           isOverCapacity={isOverweight}
+          reconciliationSummary={{
+            totalDispatched: reconciliationSummary.totalDispatched,
+            deliveredCount: reconciliationSummary.deliveredCount,
+            failedAttemptCount: reconciliationSummary.failedAttemptCount,
+            returnedCount: reconciliationSummary.returnedCount,
+            notAttemptedCount: reconciliationSummary.notAttemptedCount,
+            unsuccessfulCount: reconciliationSummary.unsuccessfulCount,
+            awaitingOutcomeCount: reconciliationSummary.awaitingOutcomeCount,
+            canReconcile: reconciliationSummary.canReconcile,
+          }}
         />
       </PageHeader>
 
@@ -492,13 +563,27 @@ export default async function LoadPlanBuilderPage({
         </div>
       </div>
 
-      <AllocationPanel
-        loadPlanId={id}
-        initialUnassigned={initialUnassigned}
-        initialAssigned={initialAssigned}
-        truckCapacity={truckCapacity}
-        isFinalized={loadPlan.status !== 'DRAFT'}
-      />
+      {isExecutionPhase ? (
+        <LoadExecutionPanel
+          loadPlanId={id}
+          planStatus={loadPlan.status as 'DISPATCHED' | 'COMPLETED'}
+          dispatchedAt={
+            loadPlan.dispatchedAt ? loadPlan.dispatchedAt.toISOString() : null
+          }
+          reconciledAt={
+            loadPlan.reconciledAt ? loadPlan.reconciledAt.toISOString() : null
+          }
+          stops={executionStops}
+        />
+      ) : (
+        <AllocationPanel
+          loadPlanId={id}
+          initialUnassigned={initialUnassigned}
+          initialAssigned={initialAssigned}
+          truckCapacity={truckCapacity}
+          isFinalized={loadPlan.status !== 'DRAFT'}
+        />
+      )}
 
       <ActivityTimeline
         events={activityEvents}

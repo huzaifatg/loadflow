@@ -15,12 +15,24 @@ import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { getAvailablePlanActions } from '@/lib/ui/status';
 
+export interface ReconciliationActionSummary {
+  totalDispatched: number;
+  deliveredCount: number;
+  failedAttemptCount: number;
+  returnedCount: number;
+  notAttemptedCount: number;
+  unsuccessfulCount: number;
+  awaitingOutcomeCount: number;
+  canReconcile: boolean;
+}
+
 export interface LoadPlanActionsProps {
   loadPlanId: string;
   currentStatus: string;
   hasDriver?: boolean;
   deliveryCount?: number;
   isOverCapacity?: boolean;
+  reconciliationSummary?: ReconciliationActionSummary;
 }
 
 type PendingTransition =
@@ -37,6 +49,7 @@ export function LoadPlanActions({
   hasDriver = true,
   deliveryCount = 0,
   isOverCapacity = false,
+  reconciliationSummary,
 }: LoadPlanActionsProps) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
@@ -69,6 +82,34 @@ export function LoadPlanActions({
     } catch (e) {
       console.error(e);
       toast.error('Error updating load plan status');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleReconcileClose() {
+    if (loading) return;
+    if (reconciliationSummary && !reconciliationSummary.canReconcile) {
+      setPendingAction(null);
+      return;
+    }
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/loads/${loadPlanId}/reconcile`, {
+        method: 'POST',
+      });
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        toast.success('Load plan reconciled and closed');
+        setPendingAction(null);
+        router.refresh();
+      } else {
+        toast.error(data?.error || 'Unable to close load plan');
+        setPendingAction(null);
+      }
+    } catch (e) {
+      console.error(e);
+      toast.error('Error reconciling load plan');
     } finally {
       setLoading(false);
     }
@@ -160,21 +201,58 @@ export function LoadPlanActions({
         confirmLabel="Dispatch Truck"
       />
 
-      {/* Complete Plan Confirmation */}
+      {/* Reconcile & Close Plan Confirmation */}
       <ConfirmDialog
         isOpen={pendingAction === 'COMPLETED'}
         onClose={() => setPendingAction(null)}
-        onConfirm={() => updateStatus('COMPLETED')}
+        onConfirm={handleReconcileClose}
         loading={loading}
-        tone="success"
-        title="Complete Load Plan?"
-        description="Confirm that the truck has completed its route and all assigned deliveries have been fulfilled."
-        consequences={[
-          'Load plan transitions permanently to COMPLETED.',
-          'All assigned IN_TRANSIT deliveries are marked as DELIVERED.',
-          'Truck and driver are released back to AVAILABLE (unless assigned to another active trip).',
-        ]}
-        confirmLabel="Complete Plan"
+        tone={
+          reconciliationSummary && !reconciliationSummary.canReconcile
+            ? 'warning'
+            : reconciliationSummary && reconciliationSummary.unsuccessfulCount > 0
+              ? 'warning'
+              : 'success'
+        }
+        title={
+          reconciliationSummary && !reconciliationSummary.canReconcile
+            ? 'Execution Outcomes Still Required'
+            : 'Reconcile & Close Load Plan?'
+        }
+        description={
+          reconciliationSummary && !reconciliationSummary.canReconcile
+            ? `${reconciliationSummary.awaitingOutcomeCount} ${reconciliationSummary.awaitingOutcomeCount === 1 ? 'delivery is' : 'deliveries are'} still awaiting an execution outcome below. LoadFlow will not close this load or mark stops delivered automatically.`
+            : 'All stops on this dispatched run have recorded execution outcomes.'
+        }
+        consequences={
+          reconciliationSummary && !reconciliationSummary.canReconcile
+            ? [
+                'Record each remaining stop as Delivered, Failed Attempt, Returned, or Not Attempted in the Delivery Execution section below.',
+                'Once zero stops remain awaiting outcomes, you can reconcile and close this load.',
+              ]
+            : [
+                ...(reconciliationSummary
+                  ? [
+                      `${reconciliationSummary.deliveredCount} of ${reconciliationSummary.totalDispatched} deliveries confirmed DELIVERED`,
+                      ...(reconciliationSummary.failedAttemptCount > 0
+                        ? [`${reconciliationSummary.failedAttemptCount} failed attempt(s) remain FAILED for follow-up`]
+                        : []),
+                      ...(reconciliationSummary.returnedCount > 0
+                        ? [`${reconciliationSummary.returnedCount} returned shipment(s) require manual review before re-planning`]
+                        : []),
+                      ...(reconciliationSummary.notAttemptedCount > 0
+                        ? [`${reconciliationSummary.notAttemptedCount} not-attempted delivery(s) remain FAILED for follow-up`]
+                        : []),
+                    ]
+                  : ['All stop execution outcomes must be recorded before closure.']),
+                'Truck and driver are released back to AVAILABLE (unless active on another dispatched trip).',
+              ]
+        }
+        confirmLabel={
+          reconciliationSummary && !reconciliationSummary.canReconcile
+            ? 'Review Unresolved Stops'
+            : 'Reconcile & Close Load'
+        }
       />
 
       {/* Delete Plan Confirmation */}
@@ -251,20 +329,24 @@ export function LoadPlanActions({
         {available.canComplete && (
           <Button
             type="button"
-            variant="success"
+            variant={
+              reconciliationSummary && !reconciliationSummary.canReconcile
+                ? 'secondary'
+                : 'success'
+            }
             size="sm"
             disabled={loading}
             onClick={() => setPendingAction('COMPLETED')}
           >
             <Flag className="h-3.5 w-3.5" />
-            Complete Plan
+            Reconcile &amp; Close
           </Button>
         )}
 
         {currentStatus === 'COMPLETED' && (
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            Lifecycle Completed
+            Reconciled &amp; Closed
           </span>
         )}
       </div>

@@ -33,6 +33,8 @@ const VALID_STATUSES = [
   'ASSIGNED',
   'IN_TRANSIT',
   'DELIVERED',
+  'FAILED',
+  'RETURNED',
   'CANCELLED',
 ] as const;
 
@@ -147,12 +149,17 @@ export default async function DeliveriesPage({
   const assignedCount = countStatus('ASSIGNED');
   const inTransitCount = countStatus('IN_TRANSIT');
   const deliveredCount = countStatus('DELIVERED');
+  const failedCount = countStatus('FAILED');
+  const returnedCount = countStatus('RETURNED');
   const cancelledCount = countStatus('CANCELLED');
+  const followUpCount = failedCount + returnedCount;
   const totalAll =
     pendingCount +
     assignedCount +
     inTransitCount +
     deliveredCount +
+    failedCount +
+    returnedCount +
     cancelledCount;
   const totalPages = Math.ceil(totalItems / ITEMS_PER_PAGE);
 
@@ -206,7 +213,11 @@ export default async function DeliveriesPage({
         <MetricCard
           label="Delivered"
           value={deliveredCount}
-          sublabel="Completed orders"
+          sublabel={
+            followUpCount > 0
+              ? `${followUpCount} unsuccessful need follow-up`
+              : 'Verified delivery outcomes'
+          }
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="success"
           href="/deliveries?status=DELIVERED"
@@ -226,6 +237,8 @@ export default async function DeliveriesPage({
             { value: 'ASSIGNED', label: 'Assigned', count: assignedCount },
             { value: 'IN_TRANSIT', label: 'In Transit', count: inTransitCount },
             { value: 'DELIVERED', label: 'Delivered', count: deliveredCount },
+            { value: 'FAILED', label: 'Failed', count: failedCount },
+            { value: 'RETURNED', label: 'Returned', count: returnedCount },
             { value: 'CANCELLED', label: 'Cancelled', count: cancelledCount },
           ]}
         />
