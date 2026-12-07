@@ -17,8 +17,6 @@ import {
   FileUp,
   Sparkles,
   SlidersHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
   Building2,
   Kanban,
   ShieldCheck,
@@ -73,7 +71,6 @@ const NAV_GROUPS: NavGroup[] = [
 export interface SidebarProps {
   isOpen: boolean;
   isCollapsed?: boolean;
-  onToggleCollapse?: () => void;
   onClose: () => void;
   companyName?: string;
   isDemo?: boolean;
@@ -83,7 +80,6 @@ export interface SidebarProps {
 export function Sidebar({
   isOpen,
   isCollapsed = false,
-  onToggleCollapse,
   onClose,
   companyName = 'LoadFlow Workspace',
   isDemo = false,
@@ -132,16 +128,17 @@ export function Sidebar({
       )}
 
       <aside
+        id="dashboard-sidebar"
         aria-label="Primary Sidebar Navigation"
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-sidebar-border bg-sidebar-bg text-gray-300 select-none',
-          'transition-all duration-200 ease-in-out md:translate-x-0',
+          'transition-[width,transform] duration-200 ease-in-out overflow-x-hidden md:translate-x-0',
           isCollapsed ? 'md:w-[68px]' : 'md:w-[252px]',
           'w-[260px]',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        {/* Top brand + collapse button */}
+        {/* Top brand + mobile drawer close */}
         <div
           className={cn(
             'flex h-14 items-center border-b border-sidebar-border px-3.5',
@@ -170,18 +167,6 @@ export function Sidebar({
               </span>
             </div>
           </Link>
-
-          {onToggleCollapse && !isCollapsed && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className="hidden md:inline-flex rounded-lg p-1.5 text-gray-400 hover:bg-sidebar-hover hover:text-gray-200 cursor-pointer"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-            >
-              <PanelLeftClose className="h-4 w-4" />
-            </button>
-          )}
 
           <button
             type="button"
@@ -273,21 +258,6 @@ export function Sidebar({
             </div>
           ))}
         </nav>
-
-        {/* Expand button when collapsed */}
-        {isCollapsed && onToggleCollapse && (
-          <div className="hidden md:flex justify-center border-t border-sidebar-border py-2.5">
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className="rounded-lg p-2 text-gray-400 hover:bg-sidebar-hover hover:text-white cursor-pointer"
-              aria-label="Expand sidebar"
-              title="Expand sidebar"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          </div>
-        )}
       </aside>
     </>
   );

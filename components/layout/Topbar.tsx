@@ -7,6 +7,8 @@ import { createClient } from '@/lib/supabase/client';
 import { cn } from '@/lib/utils';
 import {
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Plus,
   ChevronRight,
@@ -28,6 +30,9 @@ export interface TopbarProps {
   userName?: string;
   userEmail?: string;
   userInitial: string;
+  isSidebarCollapsed?: boolean;
+  onToggleCollapse?: () => void;
+  isMobileMenuOpen?: boolean;
   onMenuToggle: () => void;
   onOpenSearch?: () => void;
   className?: string;
@@ -39,6 +44,9 @@ export function Topbar({
   userName,
   userEmail,
   userInitial,
+  isSidebarCollapsed = false,
+  onToggleCollapse,
+  isMobileMenuOpen = false,
   onMenuToggle,
   onOpenSearch,
   className,
@@ -76,16 +84,43 @@ export function Topbar({
         className
       )}
     >
-      {/* Left: Mobile menu button + Breadcrumb trail */}
+      {/* Left: Mobile menu button + Desktop sidebar toggle + Breadcrumb trail */}
       <div className="flex min-w-0 items-center gap-2.5">
         <button
           type="button"
           onClick={onMenuToggle}
           className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-800 md:hidden cursor-pointer"
-          aria-label="Toggle navigation menu"
+          aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+          aria-expanded={isMobileMenuOpen}
+          aria-controls="dashboard-sidebar"
+          title={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
         >
-          <Menu className="h-5 w-5" />
+          <Menu className="h-5 w-5" aria-hidden="true" />
         </button>
+
+        {onToggleCollapse && (
+          <>
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              className="hidden md:inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-900 cursor-pointer"
+              aria-label={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              aria-expanded={!isSidebarCollapsed}
+              aria-controls="dashboard-sidebar"
+              title={isSidebarCollapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+            >
+              {isSidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+            <span
+              className="hidden md:block h-4 w-px shrink-0 bg-gray-200"
+              aria-hidden="true"
+            />
+          </>
+        )}
 
         {breadcrumbs && breadcrumbs.length > 0 ? (
           <nav

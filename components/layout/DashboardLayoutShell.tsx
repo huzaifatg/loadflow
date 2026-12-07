@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useSyncExternalStore } from 'react';
 import { usePathname } from 'next/navigation';
 import { Sidebar } from '@/components/layout/Sidebar';
 import { Topbar } from '@/components/layout/Topbar';
@@ -62,6 +62,43 @@ function buildBreadcrumbs(pathname: string): {
   return { title, breadcrumbs: crumbs };
 }
 
+const SIDEBAR_STORAGE_KEY = 'lf_sidebar_collapsed';
+const SIDEBAR_CHANGE_EVENT = 'lf:sidebar-collapsed-change';
+let memorySidebarCollapsed = false;
+
+function subscribeSidebarCollapsed(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === null || e.key === SIDEBAR_STORAGE_KEY) {
+      callback();
+    }
+  };
+  window.addEventListener('storage', handleStorage);
+  window.addEventListener(SIDEBAR_CHANGE_EVENT, callback);
+  return () => {
+    window.removeEventListener('storage', handleStorage);
+    window.removeEventListener(SIDEBAR_CHANGE_EVENT, callback);
+  };
+}
+
+function getSidebarCollapsedSnapshot(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const saved = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
+    if (saved === '1' || saved === '0') {
+      memorySidebarCollapsed = saved === '1';
+      return memorySidebarCollapsed;
+    }
+  } catch {
+    // Ignore storage access errors (fall back to in-memory toggle state)
+  }
+  return memorySidebarCollapsed;
+}
+
+function getServerSidebarCollapsedSnapshot(): boolean {
+  return false;
+}
+
 export function DashboardLayoutShell({
   children,
   userName,
@@ -81,39 +118,22 @@ export function DashboardLayoutShell({
 }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const isCollapsed = useSyncExternalStore(
+    subscribeSidebarCollapsed,
+    getSidebarCollapsedSnapshot,
+    getServerSidebarCollapsedSnapshot
+  );
 
-  useEffect(() => {
+  const toggleCollapsed = useCallback(() => {
+    const next = !getSidebarCollapsedSnapshot();
+    memorySidebarCollapsed = next;
     try {
-      const saved = window.localStorage.getItem('lf_sidebar_collapsed');
-      if (saved === '1') setIsCollapsed(true);
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
     } catch {
       // Ignore storage access errors
     }
-  }, []);
-
-  const toggleCollapsed = useCallback(() => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('lf_sidebar_collapsed', next ? '1' : '0');
-      } catch {
-        // Ignore
-      }
-      return next;
-    });
-  }, []);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setCommandOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.dispatchEvent(new Event(SIDEBAR_CHANGE_EVENT));
   }, []);
 
   const toggleSidebar = useCallback(
@@ -124,17 +144,57 @@ export function DashboardLayoutShell({
   const openCommandPalette = useCallback(() => setCommandOpen(true), []);
   const closeCommandPalette = useCallback(() => setCommandOpen(false), []);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((prev) => !prev);
+        return;
+      }
+
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        !e.shiftKey &&
+        !e.altKey &&
+        e.key.toLowerCase() === 'b'
+      ) {
+        const target = e.target as HTMLElement | null;
+        const isEditable =
+          !!target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.tagName === 'SELECT' ||
+            target.isContentEditable);
+        if (!isEditable) {
+          e.preventDefault();
+          if (window.innerWidth >= 768) {
+            toggleCollapsed();
+          } else {
+            toggleSidebar();
+          }
+        }
+        return;
+      }
+
+      if (e.key === 'Escape' && sidebarOpen) {
+        e.preventDefault();
+        closeSidebar();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [sidebarOpen, toggleCollapsed, toggleSidebar, closeSidebar]);
+
   const { title, breadcrumbs } = useMemo(
     () => buildBreadcrumbs(pathname),
     [pathname]
   );
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-screen bg-canvas overflow-x-clip">
       <Sidebar
         isOpen={sidebarOpen}
         isCollapsed={isCollapsed}
-        onToggleCollapse={toggleCollapsed}
         onClose={closeSidebar}
         companyName={companyName}
         isDemo={isDemo}
@@ -143,7 +203,7 @@ export function DashboardLayoutShell({
 
       <div
         className={cn(
-          'flex min-h-screen flex-col transition-[padding] duration-200 ease-in-out',
+          'flex min-h-screen min-w-0 flex-col transition-[padding] duration-200 ease-in-out',
           isCollapsed ? 'md:pl-[68px]' : 'md:pl-[252px]'
         )}
       >
@@ -153,6 +213,9 @@ export function DashboardLayoutShell({
           userName={userName}
           userEmail={userEmail}
           userInitial={userInitial}
+          isSidebarCollapsed={isCollapsed}
+          onToggleCollapse={toggleCollapsed}
+          isMobileMenuOpen={sidebarOpen}
           onMenuToggle={toggleSidebar}
           onOpenSearch={openCommandPalette}
         />

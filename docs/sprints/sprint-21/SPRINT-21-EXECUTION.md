@@ -47,7 +47,8 @@ Before writing Sprint 21 code, we inspected the actual codebase across schema, s
   - Extended `lib/services/demo-reset.ts`, optimized `dispatch-conflicts.ts` single-query fetch for pending/follow-up deliveries, added `lib/services/__tests__/delivery-execution.test.ts` (1,131 lines), updated `demo-isolation.test.ts`, `load-plan-service.test.ts`, and `status.test.ts`. Verified `411/411` unit tests across `160` suites and clean `npm run build` (`BUILD_EXIT=0`).
 - [x] **Performance & Transaction Hardening (`ed95fde`)** — `perf(sprint-21): batch transaction inserts and harden interactive tx timeouts`:
   - Added `recordLifecycleTrackingEvents` batching (`createMany`), batched `recordBulkDeliveredOutcomes` (`findMany` + `createMany`), set `TX_OPTIONS = { timeout: 30000, maxWait: 15000 }`. Re-verified `411/411` tests + clean `npm run build` (`BUILD_EXIT=0`).
-- [x] **Checkpoint 5 (this commit)** — Final quality gates, 22-step live PostgreSQL acceptance verification, Sprint 20/21 live HTTP checks, honest Chrome DevTools check, and final docs.
+- [x] **Checkpoint 5 (`9850032`)** — Final quality gates, 22-step live PostgreSQL acceptance verification, Sprint 20/21 live HTTP checks, honest Chrome DevTools check, and final docs.
+- [x] **Sidebar Reopening Fix (this commit)** — Moved the desktop sidebar collapse/reopen trigger into `components/layout/Topbar.tsx` (reusing `isCollapsed`, `toggleCollapsed`, and `lf_sidebar_collapsed` in `DashboardLayoutShell.tsx` via `useSyncExternalStore`, adding `Ctrl/⌘+B` and mobile `Escape`, removing split/vanishing buttons inside `Sidebar.tsx`, and adding `overflow-x-clip` / `min-w-0` overflow guards). Verified `0` ESLint errors/warnings across all 3 layout files, `BUILD_EXIT=0`, and HTTP `200` SSR toggle markup across 7 dashboard routes.
 
 ---
 
