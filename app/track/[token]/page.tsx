@@ -23,7 +23,7 @@ function StatusPill({
   status,
   label,
 }: {
-  status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+  status: 'PENDING' | 'ASSIGNED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED' | 'RETURNED' | 'CANCELLED';
   label: string;
 }) {
   const styles: Record<typeof status, string> = {
@@ -31,6 +31,8 @@ function StatusPill({
     ASSIGNED: 'bg-sky-50 text-sky-800 border-sky-200',
     IN_TRANSIT: 'bg-primary-50 text-primary-800 border-primary-200',
     DELIVERED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    FAILED: 'bg-amber-50 text-amber-800 border-amber-200',
+    RETURNED: 'bg-rose-50 text-rose-800 border-rose-200',
     CANCELLED: 'bg-rose-50 text-rose-800 border-rose-200',
   };
 
@@ -39,6 +41,8 @@ function StatusPill({
     ASSIGNED: 'bg-sky-500',
     IN_TRANSIT: 'bg-primary-600 animate-pulse',
     DELIVERED: 'bg-emerald-600',
+    FAILED: 'bg-amber-600',
+    RETURNED: 'bg-rose-600',
     CANCELLED: 'bg-rose-600',
   };
 
@@ -216,6 +220,21 @@ export default async function PublicCustomerTrackingPage({
 
           {/* C. Delivery Progress Indicator */}
           <div className="px-6 py-6">
+            {(tracking.status === 'FAILED' || tracking.status === 'RETURNED') && (
+              <div className="mb-5 flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-amber-950">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div className="space-y-0.5">
+                  <p className="text-sm font-semibold">
+                    {tracking.status === 'RETURNED'
+                      ? 'Shipment Returned to Dispatch Facility'
+                      : 'Delivery Attempt Could Not Be Completed'}
+                  </p>
+                  <p className="text-xs text-amber-900">
+                    {tracking.headline} Please reach out to {company.name} if you need to confirm new delivery arrangements.
+                  </p>
+                </div>
+              </div>
+            )}
             {progress.isCancelled ? (
               <div className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50/70 p-4 text-rose-900">
                 <XCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />

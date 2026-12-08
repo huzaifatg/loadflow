@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { validatePathId, unauthorizedResponse, invalidIdResponse } from '@/lib/security'
+import { demoRestrictionResponse } from '@/lib/security/demo'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
 import { revalidateFleetViews } from '@/lib/cache'
@@ -56,6 +57,10 @@ export async function PUT(
 
     const body = await request.json()
 
+    if (auth.isDemo && body.isArchived === true) {
+      return demoRestrictionResponse('Archiving trucks')
+    }
+
     // Verify truck belongs to company
     const existing = await prisma.truck.findFirst({
       where: { id, companyId: company.id },
@@ -108,6 +113,7 @@ export async function DELETE(
   try {
     const auth = await getAuthContext()
     if (!auth) return unauthorizedResponse()
+    if (auth.isDemo) return demoRestrictionResponse('Deleting trucks')
     const company = auth.company
 
     const id = validatePathId((await params).id)

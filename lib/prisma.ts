@@ -18,6 +18,9 @@ const REQUIRED_DELEGATES = [
   'notificationState',
   'shipmentTrackingLink',
   'deliveryTrackingEvent',
+  'accessRequest',
+  'companyInvitation',
+  'deliveryExecutionAttempt',
 ] as const;
 
 type PrismaLogLevel = ('warn' | 'error')[];
@@ -122,6 +125,18 @@ if (process.env.NODE_ENV !== 'production') {
   globalForPrisma.prisma = prisma;
 }
 
+export function isPrismaSchemaSyncError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = (error as { code?: unknown }).code;
+  if (code === 'P2021' || code === 'P2022') return true;
+  const msg = (error as { message?: unknown }).message;
+  return (
+    typeof msg === 'string' &&
+    (msg.includes('does not exist in the current database') ||
+      msg.includes('The column `companies.is_demo` does not exist'))
+  );
+}
+
 export function getPrismaRuntimeDiagnostics() {
   const candidate = prisma as unknown as Record<string, unknown>;
   const runtimeDataModel = candidate._runtimeDataModel as
@@ -147,6 +162,15 @@ export function getPrismaRuntimeDiagnostics() {
       notificationState:
         typeof candidate.notificationState === 'object' &&
         candidate.notificationState !== null,
+      accessRequest:
+        typeof candidate.accessRequest === 'object' &&
+        candidate.accessRequest !== null,
+      companyInvitation:
+        typeof candidate.companyInvitation === 'object' &&
+        candidate.companyInvitation !== null,
+      deliveryExecutionAttempt:
+        typeof candidate.deliveryExecutionAttempt === 'object' &&
+        candidate.deliveryExecutionAttempt !== null,
     },
     matchesCurrentSchema: hasCurrentDelegates(prisma),
   };

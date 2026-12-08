@@ -22,6 +22,8 @@ describe('LoadFlow Design System — Status & Lifecycle Presentation (lib/ui/sta
       assert.equal(getStatusMeta('delivery', 'ASSIGNED').tone, 'info');
       assert.equal(getStatusMeta('delivery', 'IN_TRANSIT').tone, 'primary');
       assert.equal(getStatusMeta('delivery', 'DELIVERED').tone, 'success');
+      assert.equal(getStatusMeta('delivery', 'FAILED').tone, 'warning');
+      assert.equal(getStatusMeta('delivery', 'RETURNED').tone, 'danger');
       assert.equal(getStatusMeta('delivery', 'CANCELLED').tone, 'danger');
     });
 

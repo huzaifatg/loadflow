@@ -24,12 +24,13 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { DistributionBar } from '@/components/ui/DistributionBar';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
-import { StatusBadge, Badge } from '@/components/ui/Badge';
+import { StatusBadge } from '@/components/ui/Badge';
 import { CapacityBar } from '@/components/ui/CapacityBar';
 import { ButtonLink } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { getOperationalIntelligence } from '@/lib/services/dispatch-conflicts';
 import { ExceptionCenterPanel } from '@/components/operations/ExceptionCenterPanel';
+import { OnboardingChecklist } from '@/components/dashboard/OnboardingChecklist';
 
 export default async function DashboardPage() {
   const auth = await getAuthContext();
@@ -65,6 +66,8 @@ export default async function DashboardPage() {
       plansMissingDriverCount,
       todaysPlansCount,
       overdueDeliveriesCount,
+      recordedAttemptsCount,
+      reconciledPlansCount,
     ],
     intelligence,
     activeTrackingLinksCount,
@@ -139,6 +142,12 @@ export default async function DashboardPage() {
           scheduledDate: { lt: todayStart },
         },
       }),
+      prisma.deliveryExecutionAttempt.count({
+        where: { companyId },
+      }),
+      prisma.loadPlan.count({
+        where: { companyId, reconciledAt: { not: null } },
+      }),
     ]),
     getOperationalIntelligence(prisma, companyId),
     prisma.shipmentTrackingLink.count({
@@ -167,9 +176,17 @@ export default async function DashboardPage() {
   const delAssigned = countBy(deliveryGroups, 'ASSIGNED');
   const delInTransit = countBy(deliveryGroups, 'IN_TRANSIT');
   const delDelivered = countBy(deliveryGroups, 'DELIVERED');
+  const delFailed = countBy(deliveryGroups, 'FAILED');
+  const delReturned = countBy(deliveryGroups, 'RETURNED');
   const delCancelled = countBy(deliveryGroups, 'CANCELLED');
   const totalDeliveries =
-    delPending + delAssigned + delInTransit + delDelivered + delCancelled;
+    delPending +
+    delAssigned +
+    delInTransit +
+    delDelivered +
+    delFailed +
+    delReturned +
+    delCancelled;
 
   // LoadPlan counts
   const planDraft = countBy(loadPlanGroups, 'DRAFT');
@@ -191,12 +208,6 @@ export default async function DashboardPage() {
   const driverOffDuty = countBy(driverGroups, 'OFF_DUTY');
   const totalDrivers = driverAvailable + driverOnTrip + driverOffDuty;
 
-  const isBrandNewWorkspace =
-    totalDeliveries === 0 &&
-    totalTrucks === 0 &&
-    totalDrivers === 0 &&
-    totalPlans === 0;
-
   return (
     <div className="space-y-6">
       <PageHeader
@@ -212,96 +223,20 @@ export default async function DashboardPage() {
         </ButtonLink>
       </PageHeader>
 
-      {/* Onboarding Checklist for empty workspaces */}
-      {isBrandNewWorkspace && (
-        <Card className="border-primary-200 bg-primary-50/30">
-          <CardHeader
-            title="Welcome to LoadFlow — Complete Your Operational Setup"
-            description="Follow these 4 steps to configure your fleet, import orders, and dispatch your first load plan."
-          />
-          <CardContent className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Link
-              href="/trucks/new"
-              className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-2xs transition-colors hover:border-primary-300"
-            >
-              <div>
-                <Badge tone="primary" size="sm">
-                  Step 1
-                </Badge>
-                <h3 className="mt-2 text-sm font-semibold text-gray-900">
-                  Register Fleet Trucks
-                </h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  Add vehicles with plate numbers and weight capacities.
-                </p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary-600">
-                Add Truck <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/drivers/new"
-              className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-2xs transition-colors hover:border-primary-300"
-            >
-              <div>
-                <Badge tone="primary" size="sm">
-                  Step 2
-                </Badge>
-                <h3 className="mt-2 text-sm font-semibold text-gray-900">
-                  Add Drivers
-                </h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  Onboard drivers so load plans can transition to READY & DISPATCHED.
-                </p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary-600">
-                Add Driver <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/deliveries/new"
-              className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-2xs transition-colors hover:border-primary-300"
-            >
-              <div>
-                <Badge tone="primary" size="sm">
-                  Step 3
-                </Badge>
-                <h3 className="mt-2 text-sm font-semibold text-gray-900">
-                  Create or Import Deliveries
-                </h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  Enter customer delivery orders manually or bulk upload via CSV.
-                </p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary-600">
-                New Delivery <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-
-            <Link
-              href="/loads/new"
-              className="flex flex-col justify-between rounded-xl border border-gray-200 bg-white p-4 shadow-2xs transition-colors hover:border-primary-300"
-            >
-              <div>
-                <Badge tone="primary" size="sm">
-                  Step 4
-                </Badge>
-                <h3 className="mt-2 text-sm font-semibold text-gray-900">
-                  Build & Dispatch Load Plan
-                </h3>
-                <p className="mt-1 text-xs text-gray-500">
-                  Allocate pending orders, verify capacity, and dispatch.
-                </p>
-              </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary-600">
-                Create Plan <ArrowRight className="h-3.5 w-3.5" />
-              </span>
-            </Link>
-          </CardContent>
-        </Card>
-      )}
+      {/* Progressive data-derived onboarding checklist (hidden once complete or in demo) */}
+      <OnboardingChecklist
+        companyId={companyId}
+        isDemo={auth.isDemo}
+        metrics={{
+          totalTrucks,
+          totalDrivers,
+          totalDeliveries,
+          totalPlans,
+          dispatchedOrCompletedPlans: planDispatched + planCompleted,
+          recordedAttemptsCount,
+          reconciledPlansCount,
+        }}
+      />
 
       {/* Today's Dispatch & Urgency Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-700 shadow-2xs">
@@ -483,10 +418,24 @@ export default async function DashboardPage() {
                   href: '/deliveries?status=DELIVERED',
                 },
                 {
+                  key: 'FAILED',
+                  label: 'Failed',
+                  count: delFailed,
+                  tone: 'warning',
+                  href: '/deliveries?status=FAILED',
+                },
+                {
+                  key: 'RETURNED',
+                  label: 'Returned',
+                  count: delReturned,
+                  tone: 'danger',
+                  href: '/deliveries?status=RETURNED',
+                },
+                {
                   key: 'CANCELLED',
                   label: 'Cancelled',
                   count: delCancelled,
-                  tone: 'danger',
+                  tone: 'neutral',
                   href: '/deliveries?status=CANCELLED',
                 },
               ]}

@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isPublicRoute } from '@/lib/security/public-routes'
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -42,16 +43,8 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse
   }
 
-  // Redirect unauthenticated users to login (except auth pages, public tracking pages, and API routes)
-  if (
-    !user &&
-    request.nextUrl.pathname !== '/' &&
-    !request.nextUrl.pathname.startsWith('/login') &&
-    !request.nextUrl.pathname.startsWith('/signup') &&
-    !request.nextUrl.pathname.startsWith('/auth') &&
-    !request.nextUrl.pathname.startsWith('/track') &&
-    !request.nextUrl.pathname.startsWith('/api')
-  ) {
+  // Redirect unauthenticated users to login (except allowlisted public routes & APIs)
+  if (!user && !isPublicRoute(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return NextResponse.redirect(url)

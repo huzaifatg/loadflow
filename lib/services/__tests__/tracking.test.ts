@@ -460,7 +460,7 @@ describe('Sprint 17 — Customer Shipment Tracking Service', () => {
   })
 
   describe('Runtime Prisma Client Delegate Integrity', () => {
-    it('exposes shipmentTrackingLink, deliveryTrackingEvent, activityEvent, savedView, and notificationState on runtime prisma singleton', async () => {
+    it('exposes Sprint 16/17 and Sprint 20 commercial delegates on runtime prisma singleton', async () => {
       const { prisma, hasCurrentDelegates, getPrismaRuntimeDiagnostics } = await import(
         '@/lib/prisma'
       )
@@ -470,6 +470,8 @@ describe('Sprint 17 — Customer Shipment Tracking Service', () => {
       assert.equal(typeof prisma.activityEvent?.findMany, 'function')
       assert.equal(typeof prisma.savedView?.findMany, 'function')
       assert.equal(typeof prisma.notificationState?.findUnique, 'function')
+      assert.equal(typeof prisma.accessRequest?.findMany, 'function')
+      assert.equal(typeof prisma.companyInvitation?.findFirst, 'function')
 
       const diag = getPrismaRuntimeDiagnostics()
       assert.equal(diag.matchesCurrentSchema, true)
@@ -478,6 +480,8 @@ describe('Sprint 17 — Customer Shipment Tracking Service', () => {
       assert.equal(diag.delegates.activityEvent, true)
       assert.equal(diag.delegates.savedView, true)
       assert.equal(diag.delegates.notificationState, true)
+      assert.equal(diag.delegates.accessRequest, true)
+      assert.equal(diag.delegates.companyInvitation, true)
     })
   })
 })

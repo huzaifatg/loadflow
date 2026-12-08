@@ -6,6 +6,11 @@ import { Card } from '@/components/ui/Card';
 import { ButtonLink } from '@/components/ui/Button';
 import { prisma } from '@/lib/prisma';
 import { DeliveryDetailClient } from '@/components/deliveries/DeliveryDetailClient';
+import {
+  DeliveryExecutionHistoryPanel,
+  type ExecutionAttemptHistoryItem,
+} from '@/components/deliveries/DeliveryExecutionHistoryPanel';
+import { type CorrectionHistoryEntry } from '@/lib/services/delivery-execution';
 import { serializeDelivery } from '@/lib/delivery-items';
 import { getAuthContext, getCurrentUser } from '@/lib/auth';
 import { listActivityForEntity, type ActivityRecord } from '@/lib/services/activity';
@@ -59,6 +64,20 @@ export default async function DeliveryDetailPage({
               },
               orderBy: { createdAt: 'desc' },
             },
+            executionAttempts: {
+              include: {
+                loadPlan: {
+                  select: {
+                    id: true,
+                    date: true,
+                    status: true,
+                    truck: { select: { name: true } },
+                    driver: { select: { name: true } },
+                  },
+                },
+              },
+              orderBy: { attemptNumber: 'asc' },
+            },
           },
         }),
         listActivityForEntity(prisma, company.id, 'DELIVERY', id),
@@ -102,10 +121,49 @@ export default async function DeliveryDetailPage({
     );
   }
 
+  const activePlan = (delivery.loadPlanItems || []).find((lpi) =>
+    ['DRAFT', 'READY', 'DISPATCHED'].includes(lpi.loadPlan.status)
+  );
+
+  const attemptHistory: ExecutionAttemptHistoryItem[] = (
+    delivery.executionAttempts || []
+  ).map((a) => ({
+    id: a.id,
+    attemptNumber: a.attemptNumber,
+    outcome: a.outcome,
+    reasonCode: a.reasonCode,
+    reasonDetail: a.reasonDetail,
+    notes: a.notes,
+    occurredAt: a.occurredAt ? a.occurredAt.toISOString() : null,
+    recordedAt: a.recordedAt.toISOString(),
+    recordedByLabel: a.recordedByLabel,
+    correctionHistory: Array.isArray(a.correctionHistory)
+      ? (a.correctionHistory as unknown as CorrectionHistoryEntry[])
+      : [],
+    loadPlan: {
+      id: a.loadPlan.id,
+      date: a.loadPlan.date.toISOString(),
+      status: a.loadPlan.status,
+      truckName: a.loadPlan.truck?.name ?? null,
+      driverName: a.loadPlan.driver?.name ?? null,
+    },
+  }));
+
   return (
     <div className="space-y-6">
       <EntityExceptionBanner exceptions={entityExceptions} />
       <DeliveryDetailClient delivery={serializeDelivery(delivery)} />
+      <DeliveryExecutionHistoryPanel
+        deliveryId={delivery.id}
+        customerName={delivery.customerName}
+        deliveryStatus={delivery.status}
+        isArchived={delivery.isArchived}
+        scheduledDate={
+          delivery.scheduledDate ? delivery.scheduledDate.toISOString() : null
+        }
+        activePlanId={activePlan?.loadPlanId ?? null}
+        attempts={attemptHistory}
+      />
       <CustomerTrackingPanel
         deliveryId={delivery.id}
         customerName={delivery.customerName}

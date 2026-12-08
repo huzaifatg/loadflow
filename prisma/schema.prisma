@@ -31,9 +31,33 @@ enum DeliveryStatus {
   ASSIGNED
   IN_TRANSIT
   DELIVERED
+  FAILED
+  RETURNED
   CANCELLED
 
   @@map("delivery_status")
+}
+
+enum DeliveryExecutionOutcome {
+  DELIVERED
+  FAILED_ATTEMPT
+  RETURNED
+  NOT_ATTEMPTED
+
+  @@map("delivery_execution_outcome")
+}
+
+enum DeliveryFailureReason {
+  RECIPIENT_UNAVAILABLE
+  BUSINESS_CLOSED
+  INCORRECT_ADDRESS
+  DELIVERY_REFUSED
+  DAMAGED_GOODS
+  VEHICLE_OR_OPERATIONAL_ISSUE
+  INSUFFICIENT_TIME
+  OTHER
+
+  @@map("delivery_failure_reason")
 }
 
 enum LoadPlanStatus {
@@ -130,6 +154,18 @@ model Company {
   // Sprint 17 — customer visibility & shipment tracking
   trackingLinks      ShipmentTrackingLink[]
   trackingEvents     DeliveryTrackingEvent[]
+
+  // Sprint 20 — commercial foundation, demo isolation & subscription readiness
+  isDemo                Boolean             @default(false) @map("is_demo")
+  subscriptionStatus    SubscriptionStatus  @default(ACTIVE) @map("subscription_status")
+  billingEmail          String?             @map("billing_email")
+  billingOwnerUserId    String?             @map("billing_owner_user_id") @db.Uuid
+  subscriptionUpdatedAt DateTime?           @map("subscription_updated_at")
+  invitations           CompanyInvitation[]
+  approvedRequests      AccessRequest[]
+
+  // Sprint 21 — delivery execution outcomes & reconciliation history
+  executionAttempts     DeliveryExecutionAttempt[]
 
   @@map("companies")
 }
@@ -229,6 +265,9 @@ model Delivery {
   trackingLinks  ShipmentTrackingLink[]
   trackingEvents DeliveryTrackingEvent[]
 
+  // Sprint 21 — per-trip execution attempt history
+  executionAttempts DeliveryExecutionAttempt[]
+
   @@unique([companyId, externalId])
   @@index([companyId, isArchived])
   @@index([companyId, status])
@@ -268,10 +307,17 @@ model LoadPlan {
   createdAt DateTime       @default(now()) @map("created_at")
   updatedAt DateTime       @updatedAt @map("updated_at")
 
-  company Company        @relation(fields: [companyId], references: [id])
-  truck   Truck          @relation("TruckLoadPlans", fields: [truckId], references: [id], onDelete: Restrict)
-  driver  Driver?        @relation("DriverLoadPlans", fields: [driverId], references: [id], onDelete: Restrict)
-  items   LoadPlanItem[]
+  // Sprint 21 — dispatch & reconciliation metadata (nullable for legacy plans)
+  dispatchedAt          DateTime? @map("dispatched_at")
+  reconciledAt          DateTime? @map("reconciled_at")
+  reconciledByUserId    String?   @map("reconciled_by_user_id") @db.Uuid
+  reconciliationSummary Json?     @map("reconciliation_summary")
+
+  company           Company                    @relation(fields: [companyId], references: [id])
+  truck             Truck                      @relation("TruckLoadPlans", fields: [truckId], references: [id], onDelete: Restrict)
+  driver            Driver?                    @relation("DriverLoadPlans", fields: [driverId], references: [id], onDelete: Restrict)
+  items             LoadPlanItem[]
+  executionAttempts DeliveryExecutionAttempt[]
 
   @@index([companyId, date])
   @@index([companyId, status])
@@ -417,6 +463,9 @@ enum TrackingEventType {
   ARRIVED_AT_DESTINATION
   OUT_FOR_DELIVERY
   DELIVERED
+  DELIVERY_ATTEMPT_FAILED
+  DELIVERY_RETURNED
+  DELIVERY_REOPENED
   DELIVERY_CANCELLED
   DELAY_NOTICE
   MANUAL_UPDATE
@@ -468,5 +517,122 @@ model DeliveryTrackingEvent {
   @@index([companyId, deliveryId, occurredAt])
   @@index([deliveryId, customerVisible, occurredAt])
   @@map("delivery_tracking_events")
+}
+
+// ─── Sprint 20: Commercial Foundation, Access & Invitations ──────────────────
+
+enum SubscriptionStatus {
+  PILOT
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  SUSPENDED
+  CANCELED
+
+  @@map("subscription_status")
+}
+
+enum AccessRequestStatus {
+  PENDING
+  REVIEWED
+  APPROVED
+  REJECTED
+
+  @@map("access_request_status")
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+  EXPIRED
+
+  @@map("invitation_status")
+}
+
+/// Prospective customer access request captured from /request-access.
+model AccessRequest {
+  id                   String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fullName             String              @map("full_name")
+  businessEmail        String              @map("business_email")
+  companyName          String              @map("company_name")
+  jobRole              String              @map("job_role")
+  fleetSize            String              @map("fleet_size")
+  planningMethod       String              @map("planning_method")
+  message              String?             @map("message")
+  status               AccessRequestStatus @default(PENDING) @map("status")
+  reviewNotes          String?             @map("review_notes")
+  reviewedAt           DateTime?           @map("reviewed_at")
+  reviewedByUserId     String?             @map("reviewed_by_user_id") @db.Uuid
+  reviewedByEmail      String?             @map("reviewed_by_email")
+  provisionedCompanyId String?             @map("provisioned_company_id") @db.Uuid
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime            @updatedAt @map("updated_at")
+
+  provisionedCompany Company? @relation(fields: [provisionedCompanyId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([businessEmail])
+  @@map("access_requests")
+}
+
+/// Cryptographically hashed single-use invitation bound to a company, email, and role.
+model CompanyInvitation {
+  id               String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String           @map("company_id") @db.Uuid
+  email            String           @map("email")
+  role             Role             @default(MEMBER) @map("role")
+  tokenHash        String           @unique @map("token_hash")
+  tokenPreview     String           @map("token_preview")
+  status           InvitationStatus @default(PENDING) @map("status")
+  expiresAt        DateTime         @map("expires_at")
+  acceptedAt       DateTime?        @map("accepted_at")
+  acceptedByUserId String?          @map("accepted_by_user_id") @db.Uuid
+  revokedAt        DateTime?        @map("revoked_at")
+  invitedByUserId  String?          @map("invited_by_user_id") @db.Uuid
+  invitedByEmail   String?          @map("invited_by_email")
+  accessRequestId  String?          @map("access_request_id") @db.Uuid
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId, status])
+  @@index([email, status])
+  @@index([companyId, email])
+  @@map("company_invitations")
+}
+
+// ─── Sprint 21: Delivery Execution, Reconciliation & Recovery ────────────────
+
+/// Dispatcher-recorded outcome for a delivery associated with a dispatched load plan.
+/// Preserves historical failed/returned attempts across re-planning and re-dispatch.
+model DeliveryExecutionAttempt {
+  id                String                   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId         String                   @map("company_id") @db.Uuid
+  deliveryId        String                   @map("delivery_id") @db.Uuid
+  loadPlanId        String                   @map("load_plan_id") @db.Uuid
+  attemptNumber     Int                      @map("attempt_number")
+  outcome           DeliveryExecutionOutcome @map("outcome")
+  reasonCode        DeliveryFailureReason?   @map("reason_code")
+  reasonDetail      String?                  @map("reason_detail")
+  notes             String?                  @map("notes")
+  occurredAt        DateTime?                @map("occurred_at")
+  recordedAt        DateTime                 @default(now()) @map("recorded_at")
+  recordedByUserId  String?                  @map("recorded_by_user_id") @db.Uuid
+  recordedByLabel   String?                  @map("recorded_by_label")
+  correctionHistory Json?                    @map("correction_history")
+  createdAt         DateTime                 @default(now()) @map("created_at")
+  updatedAt         DateTime                 @updatedAt @map("updated_at")
+
+  company  Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  delivery Delivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  loadPlan LoadPlan @relation(fields: [loadPlanId], references: [id], onDelete: Cascade)
+
+  @@unique([loadPlanId, deliveryId])
+  @@index([companyId, deliveryId, attemptNumber])
+  @@index([companyId, loadPlanId])
+  @@index([companyId, outcome, recordedAt])
+  @@map("delivery_execution_attempts")
 }
 

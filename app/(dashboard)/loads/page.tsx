@@ -200,7 +200,7 @@ export default async function LoadsPage({
         <MetricCard
           label="Completed Plans"
           value={completedCount}
-          sublabel="All deliveries fulfilled"
+          sublabel="Reconciled & closed"
           icon={<CheckCircle2 className="h-4 w-4" />}
           tone="success"
           href="/loads?status=COMPLETED"
@@ -290,7 +290,7 @@ export default async function LoadsPage({
             description={
               query || statusFilter !== 'ALL'
                 ? 'Try clearing your search query or switching the lifecycle status tab.'
-                : 'Initialize a draft load plan to allocate pending customer deliveries onto an available truck.'
+                : 'Create a draft load plan manually to allocate pending deliveries onto a truck, or run Smart Recommendations to match your fleet.'
             }
             actionLabel="Create Load Plan"
             actionHref="/loads/new"
@@ -404,6 +404,27 @@ export default async function LoadsPage({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5">
                       <StatusBadge domain="loadPlan" status={load.status} />
+                      {load.status === 'COMPLETED' &&
+                        load.reconciliationSummary &&
+                        typeof load.reconciliationSummary === 'object' &&
+                        !Array.isArray(load.reconciliationSummary) && (
+                          <p className="mt-1 text-[11px] text-gray-500 tabular-nums">
+                            {Number(
+                              (load.reconciliationSummary as Record<string, unknown>)
+                                .deliveredCount ?? 0
+                            )}{' '}
+                            delivered
+                            {Number(
+                              (load.reconciliationSummary as Record<string, unknown>)
+                                .unsuccessfulCount ?? 0
+                            ) > 0
+                              ? ` • ${Number(
+                                  (load.reconciliationSummary as Record<string, unknown>)
+                                    .unsuccessfulCount ?? 0
+                                )} unsuccessful`
+                              : ''}
+                          </p>
+                        )}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-right">
                       <Link

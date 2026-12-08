@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { validatePathId, unauthorizedResponse, invalidIdResponse } from '@/lib/security'
+import { demoRestrictionResponse } from '@/lib/security/demo'
 import type { UpdateDeliveryInput } from '@/types'
 import { computeItemWeight, recomputeDeliveryWeight } from '@/lib/delivery-items'
 import { recordActivity, actorFromAuth, type ActivityInput } from '@/lib/services/activity'
@@ -10,17 +11,28 @@ import { revalidateDeliveryViews } from '@/lib/cache'
 import { format } from 'date-fns'
 
 // ─── Valid delivery status values ────────────────────────────────────────────
-const VALID_DELIVERY_STATUSES = ['PENDING', 'ASSIGNED', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED'] as const
+const VALID_DELIVERY_STATUSES = [
+  'PENDING',
+  'ASSIGNED',
+  'IN_TRANSIT',
+  'DELIVERED',
+  'FAILED',
+  'RETURNED',
+  'CANCELLED',
+] as const
 type ValidDeliveryStatus = typeof VALID_DELIVERY_STATUSES[number]
 
 // ─── Allowed direct status transitions for delivery (from DeliveriesTable) ──
-// Full lifecycle transitions (via load plan) are handled in loads/[id]/route.ts
+// Execution outcomes and re-planning recovery run via /api/loads/[id]/execution
+// and /api/deliveries/[id]/recover so attempt history and review rules hold.
 const ALLOWED_DIRECT_TRANSITIONS: Record<string, string[]> = {
   'PENDING': ['CANCELLED'],
   'ASSIGNED': ['CANCELLED'],
-  'IN_TRANSIT': [],   // Only via load plan COMPLETED
-  'DELIVERED': [],     // Terminal state
-  'CANCELLED': [],     // Terminal state
+  'IN_TRANSIT': [],   // Only via load execution recording
+  'DELIVERED': [],    // Terminal state
+  'FAILED': ['CANCELLED'],
+  'RETURNED': ['CANCELLED'],
+  'CANCELLED': [],    // Terminal state
 }
 
 // ─── GET /api/deliveries/[id] ────────────────────────────────────────────────
@@ -51,6 +63,20 @@ export async function GET(
             },
           },
           orderBy: { sortOrder: 'asc' },
+        },
+        executionAttempts: {
+          include: {
+            loadPlan: {
+              select: {
+                id: true,
+                date: true,
+                status: true,
+                truck: { select: { id: true, name: true, plateNumber: true } },
+                driver: { select: { id: true, name: true } },
+              },
+            },
+          },
+          orderBy: { attemptNumber: 'asc' },
         },
       },
     })
@@ -88,7 +114,11 @@ export async function PUT(
     const existing = await prisma.delivery.findFirst({
       where: { id, companyId: auth.companyId },
       include: {
-        _count: { select: { loadPlanItems: true } },
+        _count: { select: { loadPlanItems: true, executionAttempts: true } },
+        loadPlanItems: {
+          where: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } },
+          select: { loadPlanId: true },
+        },
       },
     })
 
@@ -100,6 +130,10 @@ export async function PUT(
     }
 
     const body = (await request.json()) as UpdateDeliveryInput & { isArchived?: boolean }
+
+    if (auth.isDemo && body.isArchived === true) {
+      return demoRestrictionResponse('Archiving deliveries')
+    }
 
     // ── Validate status enum if provided ──
     if (body.status !== undefined) {
@@ -115,17 +149,26 @@ export async function PUT(
         const allowed = ALLOWED_DIRECT_TRANSITIONS[existing.status] || []
         if (!allowed.includes(body.status)) {
           return NextResponse.json(
-            { data: null, error: { message: `Cannot change status from ${existing.status} to ${body.status} directly. ${existing.status === 'ASSIGNED' && body.status === 'IN_TRANSIT' ? 'Use the Load Plan dispatch flow instead.' : `Allowed transitions: ${allowed.join(', ') || 'none'}.`}` } },
+            { data: null, error: { message: `Cannot change status from ${existing.status} to ${body.status} directly. ${existing.status === 'ASSIGNED' && body.status === 'IN_TRANSIT' ? 'Use the Load Plan dispatch flow instead.' : (existing.status === 'FAILED' || existing.status === 'RETURNED') && body.status === 'PENDING' ? 'Use the delivery recovery workflow to reopen for re-planning.' : `Allowed transitions: ${allowed.join(', ') || 'none'}.`}` } },
             { status: 400 }
+          )
+        }
+        if (
+          (existing.status === 'FAILED' || existing.status === 'RETURNED') &&
+          existing.loadPlanItems.length > 0
+        ) {
+          return NextResponse.json(
+            { data: null, error: { message: 'Reconcile and close the active load plan before cancelling this delivery.' } },
+            { status: 409 }
           )
         }
       }
     }
 
-    // ── Block archive if delivery is assigned to a load plan ──
-    if (body.isArchived === true && existing._count.loadPlanItems > 0) {
+    // ── Block archive if delivery is assigned to an active load plan ──
+    if (body.isArchived === true && existing.loadPlanItems.length > 0) {
       return NextResponse.json(
-        { data: null, error: { message: 'Cannot archive a delivery that is assigned to a load plan. Remove it from the load plan first.' } },
+        { data: null, error: { message: 'Cannot archive a delivery that is assigned to an active load plan. Remove it from the load plan first.' } },
         { status: 400 }
       )
     }
@@ -345,13 +388,14 @@ export async function DELETE(
     if (!id) return invalidIdResponse()
     const auth = await getAuthContext()
     if (!auth) return unauthorizedResponse()
+    if (auth.isDemo) return demoRestrictionResponse('Deleting deliveries')
 
     await prisma.$transaction(async (tx) => {
       // Check and delete atomically
       const existing = await tx.delivery.findFirst({
         where: { id, companyId: auth.companyId },
         include: {
-          _count: { select: { loadPlanItems: true } },
+          _count: { select: { loadPlanItems: true, executionAttempts: true } },
         },
       })
 
@@ -359,8 +403,8 @@ export async function DELETE(
         throw new Error('NOT_FOUND')
       }
 
-      // Prevent deletion if allocated to a load plan
-      if (existing._count.loadPlanItems > 0) {
+      // Prevent deletion if allocated to a load plan or has execution attempt history
+      if (existing._count.loadPlanItems > 0 || existing._count.executionAttempts > 0) {
         throw new Error('HAS_LOAD_PLANS')
       }
 

@@ -195,7 +195,7 @@ export async function getDispatchBoardData(
   const scope: 'date' | 'all_active' =
     filters.scope === 'date' ? 'date' : 'all_active'
 
-  const [trucks, drivers, pendingDeliveriesRaw, plansRaw] =
+  const [trucks, drivers, pendingDeliveriesRaw, plansRaw, followUpDeliveriesRaw] =
     await Promise.all([
       db.truck.findMany({
         where: { companyId, isArchived: false },
@@ -253,6 +253,19 @@ export async function getDispatchBoardData(
           },
         },
         orderBy: [{ date: 'asc' }, { createdAt: 'desc' }],
+      }),
+      db.delivery.findMany({
+        where: {
+          companyId,
+          isArchived: false,
+          status: { in: ['FAILED', 'RETURNED'] },
+        },
+        select: {
+          id: true,
+          customerName: true,
+          status: true,
+          updatedAt: true,
+        },
       }),
     ])
 
@@ -584,6 +597,7 @@ export async function getDispatchBoardData(
         customerName: d.customerName,
         scheduledDate: d.scheduledDate ? new Date(d.scheduledDate) : null,
       })),
+      followUpDeliveries: followUpDeliveriesRaw,
     },
     now,
   )
@@ -733,7 +747,7 @@ export async function getDispatchCalendarData(
         isArchived: false,
         status: 'PENDING',
         scheduledDate: { gte: weekStart, lte: weekEnd },
-        loadPlanItems: { none: {} },
+        loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
       },
       select: {
         id: true,

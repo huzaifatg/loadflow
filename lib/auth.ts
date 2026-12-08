@@ -1,17 +1,115 @@
-// ─── Centralized Auth + Company Resolution ──────────────────────────────────
-// All API routes and server components MUST use this helper instead of inline
-// prisma.company.findFirst(). 
+// ─── Centralized Auth + Company Resolution (Sprint 20 Invite-Only) ───────────
+// Enforces invite-only company access at the backend:
+//   - Authenticated users without a CompanyMember record are NEVER auto-provisioned.
+//   - Companies with SUSPENDED or CANCELED subscriptionStatus are gated cleanly.
+//   - Schema/DB errors return `service_error` rather than masquerading as unauthenticated.
 
 import { cache } from 'react';
 import { createClient } from '@/lib/supabase/server';
 import { prisma } from '@/lib/prisma';
-import type { Company } from '@prisma/client';
+import type { Company, Role } from '@prisma/client';
+import { isDemoWorkspace } from '@/lib/security/demo';
+import { isPlatformAdminEmail } from '@/lib/security/platform-admin';
+import { isWorkspaceAccessibleForSubscription } from '@/lib/services/subscription';
 
 export interface AuthContext {
   userId: string;
   email: string;
   company: Company;
   companyId: string;
+  role: Role;
+  isDemo: boolean;
+  isPlatformAdmin: boolean;
+}
+
+export type WorkspaceAccessState =
+  | { status: 'unauthenticated' }
+  | { status: 'no_workspace'; userId: string; email: string; isPlatformAdmin: boolean }
+  | {
+      status: 'subscription_inactive';
+      userId: string;
+      email: string;
+      company: Company;
+      role: Role;
+      isPlatformAdmin: boolean;
+    }
+  | { status: 'service_error'; userId: string; email: string; isPlatformAdmin: boolean }
+  | { status: 'active'; auth: AuthContext };
+
+export interface WorkspaceLookupDb {
+  companyMember: {
+    findFirst: (args: {
+      where: { userId: string };
+      include: { company: true };
+    }) => Promise<{ id: string; role: Role; company: Company | null } | null>;
+  };
+}
+
+/**
+ * Pure workspace access resolver shared between runtime Server Components/APIs
+ * and automated invite-only provisioning tests.
+ */
+export async function resolveWorkspaceAccess(
+  db: WorkspaceLookupDb,
+  user: { id: string; email?: string | null } | null
+): Promise<WorkspaceAccessState> {
+  if (!user) {
+    return { status: 'unauthenticated' };
+  }
+
+  const email = user.email || '';
+  const isPlatformAdmin = isPlatformAdminEmail(email);
+
+  let member: { id: string; role: Role; company: Company | null } | null = null;
+  try {
+    member = await db.companyMember.findFirst({
+      where: { userId: user.id },
+      include: { company: true },
+    });
+  } catch (err) {
+    console.error('[resolveWorkspaceAccess] Workspace lookup failed:', err);
+    return {
+      status: 'service_error',
+      userId: user.id,
+      email,
+      isPlatformAdmin,
+    };
+  }
+
+  if (!member?.company) {
+    return {
+      status: 'no_workspace',
+      userId: user.id,
+      email,
+      isPlatformAdmin,
+    };
+  }
+
+  const isDemo = isDemoWorkspace({ company: member.company, email });
+
+  if (!isDemo && !isWorkspaceAccessibleForSubscription(member.company.subscriptionStatus)) {
+    return {
+      status: 'subscription_inactive',
+      userId: user.id,
+      email,
+      company: member.company,
+      role: member.role,
+      isPlatformAdmin,
+    };
+  }
+
+  return {
+    status: 'active',
+    auth: {
+      userId: user.id,
+      email,
+      company: member.company,
+      companyId: member.company.id,
+      role: member.role,
+      isDemo,
+      isPlatformAdmin,
+    },
+  };
 }
 
 /**
@@ -20,66 +118,33 @@ export interface AuthContext {
  */
 export const getCurrentUser = cache(async () => {
   const supabase = await createClient();
-  const { data: { user }, error } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
   if (error || !user) return null;
   return user;
 });
 
 /**
- * Authenticate the current request and resolve the user's company using the CompanyMember model.
- * If the user does not belong to a company, one is automatically provisioned for them.
+ * Resolve full workspace access state for the current authenticated user without
+ * auto-creating organizations for uninvited users.
  */
-export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
+export const getWorkspaceAccessState = cache(async (): Promise<WorkspaceAccessState> => {
   try {
     const user = await getCurrentUser();
-
-    if (!user) return null;
-
-    const member = await prisma.companyMember.findFirst({
-      where: { userId: user.id },
-      include: { company: true }
-    });
-
-    if (member?.company) {
-      return {
-        userId: user.id,
-        email: user.email || '',
-        company: member.company,
-        companyId: member.company.id,
-      };
-    }
-
-    // Auto-provisioning: If user doesn't belong to a company, create one for them inside a transaction.
-    const emailPrefix = user.email ? user.email.split('@')[0] : 'User';
-    const newCompanyName = `${emailPrefix.charAt(0).toUpperCase() + emailPrefix.slice(1)}'s Company`;
-
-    const newCompany = await prisma.$transaction(async (tx) => {
-      const company = await tx.company.create({
-        data: {
-          name: newCompanyName,
-          fullName: newCompanyName,
-        }
-      });
-      
-      await tx.companyMember.create({
-        data: {
-          companyId: company.id,
-          userId: user.id,
-          role: 'OWNER'
-        }
-      });
-      
-      return company;
-    });
-
-    return {
-      userId: user.id,
-      email: user.email || '',
-      company: newCompany,
-      companyId: newCompany.id,
-    };
+    return await resolveWorkspaceAccess(prisma, user);
   } catch (err) {
-    console.error('[getAuthContext] Error:', err);
-    return null;
+    console.error('[getWorkspaceAccessState] Error:', err);
+    return { status: 'unauthenticated' };
   }
+});
+
+/**
+ * Authenticate the current request and return an active AuthContext.
+ * Returns null if unauthenticated, uninvited, subscription-inactive, or DB lookup errored.
+ */
+export const getAuthContext = cache(async (): Promise<AuthContext | null> => {
+  const access = await getWorkspaceAccessState();
+  return access.status === 'active' ? access.auth : null;
 });

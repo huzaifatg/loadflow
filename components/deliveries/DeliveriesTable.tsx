@@ -355,19 +355,21 @@ export function DeliveriesTable({ data }: { data: DeliveryRow[] }) {
       key: 'loadPlan',
       label: 'Load Plan',
       render: (row) => {
-        const activePlan = row.loadPlanItems?.[0]?.loadPlan;
-        if (!activePlan) {
+        const latestPlan = row.loadPlanItems?.[0]?.loadPlan;
+        if (!latestPlan) {
           return <span className="text-xs text-gray-400">Unassigned</span>;
         }
+        const isActive = ['DRAFT', 'READY', 'DISPATCHED'].includes(latestPlan.status);
         return (
           <Link
-            href={`/loads/${activePlan.id}`}
+            href={`/loads/${latestPlan.id}`}
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50 px-2 py-1 text-xs font-medium text-gray-700 hover:border-primary-300 hover:text-primary-600"
           >
             <ClipboardList className="h-3 w-3 text-primary-600" />
             <span>
-              #{activePlan.id.slice(-6).toUpperCase()}
-              {activePlan.truck ? ` • ${activePlan.truck.name}` : ''}
+              {!isActive && row.status === 'PENDING' ? 'Prev ' : ''}#
+              {latestPlan.id.slice(-6).toUpperCase()}
+              {latestPlan.truck ? ` • ${latestPlan.truck.name}` : ''}
             </span>
           </Link>
         );

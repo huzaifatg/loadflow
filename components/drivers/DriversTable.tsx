@@ -93,8 +93,8 @@ export function DriversTable({ data }: { data: DriverWithCounts[] }) {
       emptyState={
         <EmptyState
           icon={<Users className="h-5 w-5" />}
-          title="No drivers found"
-          description="Add drivers to your roster so they can be assigned to load plans and dispatched."
+          title="No drivers registered yet"
+          description="At least one available driver is required before a Ready load plan can be dispatched. Add drivers to build your dispatch roster."
           actionLabel="Add Driver"
           actionHref="/drivers/new"
         />

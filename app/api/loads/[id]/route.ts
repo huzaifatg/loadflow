@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getAuthContext } from '@/lib/auth';
 import { validatePathId, unauthorizedResponse, invalidIdResponse } from '@/lib/security';
+import { demoRestrictionResponse } from '@/lib/security/demo';
 import { updateLoadPlan, deleteLoadPlan, PLAN_DETAIL_INCLUDE } from '@/lib/services/load-plan-service';
 import { actorFromAuth } from '@/lib/services/activity';
 import { revalidateLoadPlanViews } from '@/lib/cache';
@@ -103,6 +104,7 @@ export async function DELETE(
   try {
     const auth = await getAuthContext();
     if (!auth) return unauthorizedResponse();
+    if (auth.isDemo) return demoRestrictionResponse('Deleting load plans');
     const company = auth.company;
 
     const id = validatePathId((await params).id);

@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
           ? { id: { in: deliveryIds } }
           : {
               status: 'PENDING',
-              loadPlanItems: { none: {} },
+              loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
               OR: [
                 { scheduledDate: { gte: dayStart, lte: dayEnd } },
                 { scheduledDate: null },

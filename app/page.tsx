@@ -1,23 +1,16 @@
-import { createClient } from '@/lib/supabase/server';
-import { redirect } from 'next/navigation';
+import { getCurrentUser } from '@/lib/auth';
 import { LandingPage } from '@/components/landing/LandingPage';
 
 export default async function RootPage() {
-  const supabase = await createClient();
-
-  // Gracefully check auth — don't block on network failure
-  let user = null;
+  // Check auth safely for subtle header CTA state ("Open Dashboard" vs "Sign in"),
+  // while ALWAYS rendering the public landing page at /.
+  let isAuthenticated = false;
   try {
-    const { data } = await supabase.auth.getUser();
-    user = data?.user ?? null;
+    const user = await getCurrentUser();
+    isAuthenticated = Boolean(user);
   } catch {
-    // If auth check fails, show landing page
+    isAuthenticated = false;
   }
 
-  // Authenticated users go straight to the operational dashboard
-  if (user) {
-    redirect('/dashboard');
-  }
-
-  return <LandingPage />;
+  return <LandingPage isAuthenticated={isAuthenticated} />;
 }

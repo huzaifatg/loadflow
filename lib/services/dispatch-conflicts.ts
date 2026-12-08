@@ -816,7 +816,7 @@ export async function getOperationalIntelligence(
   const opDay = hasDateFilter ? parseOperatingDate(options.date) : null
   const now = options.now ?? new Date()
 
-  const [plans, fetchedPending] = await Promise.all([
+  const [plans, fetchedDeliveries] = await Promise.all([
     db.loadPlan.findMany({
       where: buildPlanQueryWhere(companyId, opDay),
       include: {
@@ -859,10 +859,49 @@ export async function getOperationalIntelligence(
     options.pendingDeliveries !== undefined
       ? Promise.resolve(options.pendingDeliveries)
       : db.delivery.findMany({
-          where: { companyId, status: 'PENDING', isArchived: false },
-          select: { id: true, customerName: true, scheduledDate: true },
+          where: {
+            companyId,
+            status: { in: ['PENDING', 'FAILED', 'RETURNED'] },
+            isArchived: false,
+          },
+          select: {
+            id: true,
+            customerName: true,
+            scheduledDate: true,
+            status: true,
+            updatedAt: true,
+          },
         }),
   ])
+
+  const rawDeliveries = fetchedDeliveries as {
+    id: string
+    customerName: string
+    scheduledDate: Date | null
+    status?: string
+    updatedAt?: Date | string
+  }[]
+  const pendingDeliveries =
+    options.pendingDeliveries !== undefined
+      ? options.pendingDeliveries
+      : rawDeliveries
+          .filter((d) => !d.status || d.status === 'PENDING')
+          .map((d) => ({
+            id: d.id,
+            customerName: d.customerName,
+            scheduledDate: d.scheduledDate,
+          }))
+  const followUpDeliveries =
+    options.pendingDeliveries !== undefined
+      ? []
+      : rawDeliveries
+          .filter((d) => d.status === 'FAILED' || d.status === 'RETURNED')
+          .map((d) => ({
+            id: d.id,
+            customerName: d.customerName,
+            status: d.status!,
+            updatedAt: d.updatedAt,
+          }))
 
   const snapshots: ConflictPlanSnapshot[] = plans.map((p) => ({
     id: p.id,
@@ -896,7 +935,8 @@ export async function getOperationalIntelligence(
           driver: s.driver,
           deliveries: s.deliveries,
         })),
-      pendingDeliveries: fetchedPending,
+      pendingDeliveries,
+      followUpDeliveries,
     },
     now,
   )

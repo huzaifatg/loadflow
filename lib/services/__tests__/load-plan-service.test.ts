@@ -11,6 +11,7 @@ import {
   deleteLoadPlan,
   type LoadPlanDb,
 } from '../load-plan-service';
+import { recordDeliveryExecutionOutcome } from '../delivery-execution';
 
 const COMPANY_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const COMPANY_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
@@ -61,6 +62,7 @@ function createMockDb() {
   ];
 
   let planItems: any[] = [];
+  let executionAttempts: any[] = [];
   let activities: any[] = [];
 
   function cloneState() {
@@ -70,6 +72,7 @@ function createMockDb() {
       deliveries: deliveries.map(d => ({ ...d, scheduledDate: d.scheduledDate ? new Date(d.scheduledDate) : null })),
       plans: plans.map(p => ({ ...p, date: new Date(p.date) })),
       planItems: JSON.parse(JSON.stringify(planItems)),
+      executionAttempts: JSON.parse(JSON.stringify(executionAttempts)),
       activities: [...activities],
     };
   }
@@ -80,6 +83,7 @@ function createMockDb() {
     deliveries = s.deliveries;
     plans = s.plans;
     planItems = s.planItems;
+    executionAttempts = s.executionAttempts;
     activities = s.activities;
   }
 
@@ -195,7 +199,15 @@ function createMockDb() {
             if (!p) return null;
             const res: any = { ...p };
             if (include?.items) {
-              res.items = planItems.filter(pi => pi.loadPlanId === p.id);
+              res.items = planItems
+                .filter(pi => pi.loadPlanId === p.id)
+                .map(pi => ({
+                  ...pi,
+                  delivery: deliveries.find(d => d.id === pi.deliveryId) ?? null,
+                }));
+            }
+            if (include?.executionAttempts) {
+              res.executionAttempts = executionAttempts.filter(a => a.loadPlanId === p.id);
             }
             if (include?.truck || select?.truck) {
               res.truck = trucks.find(t => t.id === p.truckId) ?? null;
@@ -204,6 +216,16 @@ function createMockDb() {
               res.driver = drivers.find(d => d.id === p.driverId) ?? null;
             }
             return res;
+          },
+          count: async ({ where }: any) => {
+            return plans.filter(pl => {
+              if (where.companyId !== undefined && pl.companyId !== where.companyId) return false;
+              if (where.truckId !== undefined && pl.truckId !== where.truckId) return false;
+              if (where.driverId !== undefined && pl.driverId !== where.driverId) return false;
+              if (where.status !== undefined && pl.status !== where.status) return false;
+              if (where.id?.not !== undefined && pl.id === where.id.not) return false;
+              return true;
+            }).length;
           },
           create: async ({ data, include }: any) => {
             const newPlan = { id: `plan-${Date.now()}-${Math.random()}`, ...data };
@@ -244,6 +266,31 @@ function createMockDb() {
             return { count: data.length };
           },
         },
+        deliveryExecutionAttempt: {
+          findFirst: async ({ where }: any) => {
+            return executionAttempts.find(a =>
+              (where.loadPlanId === undefined || a.loadPlanId === where.loadPlanId) &&
+              (where.deliveryId === undefined || a.deliveryId === where.deliveryId) &&
+              (where.companyId === undefined || a.companyId === where.companyId)
+            ) ?? null;
+          },
+          count: async ({ where }: any) => {
+            return executionAttempts.filter(a =>
+              (where.companyId === undefined || a.companyId === where.companyId) &&
+              (where.deliveryId === undefined || a.deliveryId === where.deliveryId)
+            ).length;
+          },
+          create: async ({ data }: any) => {
+            const row = { id: `att-${executionAttempts.length + 1}`, ...data };
+            executionAttempts.push(row);
+            return row;
+          },
+          update: async ({ where, data }: any) => {
+            const found = executionAttempts.find(a => a.id === where.id);
+            if (found) Object.assign(found, data);
+            return found;
+          },
+        },
         activityEvent: {
           createMany: async ({ data }: any) => {
             activities.push(...data);
@@ -263,7 +310,7 @@ function createMockDb() {
 
   return {
     db,
-    getState: () => ({ trucks, drivers, deliveries, plans, planItems, activities }),
+    getState: () => ({ trucks, drivers, deliveries, plans, planItems, executionAttempts, activities }),
     seedItems: (items: any[]) => { planItems.push(...items); },
   };
 }
@@ -490,11 +537,21 @@ describe('Load Plan Service — dispatch preconditions and execution', () => {
     }
   });
 
-  it('completes a dispatched plan and frees resources', async () => {
+  it('blocks completing a dispatched plan with unresolved deliveries and completes cleanly once outcomes are recorded', async () => {
     const mock = createMockDb();
     await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { items: [DEL_A1], driverId: DRIVER_A1 });
     await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'READY' });
     await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'DISPATCHED' });
+
+    // Must NOT silently mark IN_TRANSIT stops DELIVERED before outcomes are recorded
+    const premature = await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'COMPLETED' });
+    assert.equal(premature.ok, false);
+    if (!premature.ok) assert.equal(premature.status, 409);
+
+    const execRes = await recordDeliveryExecutionOutcome(mock.db, COMPANY_A, PLAN_A1, DEL_A1, {
+      outcome: 'DELIVERED',
+    });
+    assert.equal(execRes.ok, true);
 
     const res = await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'COMPLETED' });
     assert.equal(res.ok, true);
@@ -605,6 +662,8 @@ describe('Load Plan Service — activity history (Sprint 16)', () => {
     await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'READY' }, ACTOR);
     const dispatched = await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'DISPATCHED' }, ACTOR);
     assert.equal(dispatched.ok, true);
+    const exec = await recordDeliveryExecutionOutcome(mock.db, COMPANY_A, PLAN_A1, DEL_A1, { outcome: 'DELIVERED' }, ACTOR);
+    assert.equal(exec.ok, true);
     const completed = await updateLoadPlan(mock.db, COMPANY_A, PLAN_A1, { status: 'COMPLETED' }, ACTOR);
     assert.equal(completed.ok, true);
 
@@ -614,8 +673,8 @@ describe('Load Plan Service — activity history (Sprint 16)', () => {
       'LOAD_PLAN_MARKED_READY',
       'LOAD_PLAN_DISPATCHED',
       'DELIVERY_IN_TRANSIT',
+      'DELIVERY_OUTCOME_RECORDED',
       'LOAD_PLAN_COMPLETED',
-      'DELIVERY_DELIVERED',
     ]) {
       assert.ok(types.includes(t), `expected ${t}`);
     }

@@ -17,10 +17,10 @@ import {
   FileUp,
   Sparkles,
   SlidersHorizontal,
-  PanelLeftClose,
-  PanelLeftOpen,
   Building2,
   Kanban,
+  ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 
 interface NavItem {
@@ -65,6 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Workspace',
     items: [
       { label: 'Settings', href: '/settings', icon: Settings },
+      { label: 'Guide', href: '/guide', icon: BookOpen },
     ],
   },
 ];
@@ -72,19 +73,36 @@ const NAV_GROUPS: NavGroup[] = [
 export interface SidebarProps {
   isOpen: boolean;
   isCollapsed?: boolean;
-  onToggleCollapse?: () => void;
   onClose: () => void;
   companyName?: string;
+  isDemo?: boolean;
+  isPlatformAdmin?: boolean;
 }
 
 export function Sidebar({
   isOpen,
   isCollapsed = false,
-  onToggleCollapse,
   onClose,
   companyName = 'LoadFlow Workspace',
+  isDemo = false,
+  isPlatformAdmin = false,
 }: SidebarProps) {
   const pathname = usePathname();
+
+  const navGroups: NavGroup[] = React.useMemo(() => {
+    if (!isPlatformAdmin) return NAV_GROUPS;
+    return NAV_GROUPS.map((group) =>
+      group.title === 'Workspace'
+        ? {
+            ...group,
+            items: [
+              ...group.items,
+              { label: 'Access Requests', href: '/admin/access-requests', icon: ShieldCheck },
+            ],
+          }
+        : group
+    );
+  }, [isPlatformAdmin]);
 
   const isRouteActive = (item: NavItem) => {
     if (item.exact) {
@@ -112,16 +130,17 @@ export function Sidebar({
       )}
 
       <aside
+        id="dashboard-sidebar"
         aria-label="Primary Sidebar Navigation"
         className={cn(
           'fixed inset-y-0 left-0 z-50 flex flex-col border-r border-sidebar-border bg-sidebar-bg text-gray-300 select-none',
-          'transition-all duration-200 ease-in-out md:translate-x-0',
+          'transition-[width,transform] duration-200 ease-in-out overflow-x-hidden md:translate-x-0',
           isCollapsed ? 'md:w-[68px]' : 'md:w-[252px]',
           'w-[260px]',
           isOpen ? 'translate-x-0' : '-translate-x-full'
         )}
       >
-        {/* Top brand + collapse button */}
+        {/* Top brand + mobile drawer close */}
         <div
           className={cn(
             'flex h-14 items-center border-b border-sidebar-border px-3.5',
@@ -146,22 +165,10 @@ export function Sidebar({
                 LoadFlow
               </span>
               <span className="block truncate text-[11px] font-medium text-gray-400">
-                Logistics OS v0.12
+                Dispatch &amp; Load Planning
               </span>
             </div>
           </Link>
-
-          {onToggleCollapse && !isCollapsed && (
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className="hidden md:inline-flex rounded-lg p-1.5 text-gray-400 hover:bg-sidebar-hover hover:text-gray-200 cursor-pointer"
-              aria-label="Collapse sidebar"
-              title="Collapse sidebar"
-            >
-              <PanelLeftClose className="h-4 w-4" />
-            </button>
-          )}
 
           <button
             type="button"
@@ -193,7 +200,7 @@ export function Sidebar({
                 {companyName}
               </p>
               <p className="truncate text-[10px] text-gray-400">
-                Active Tenant Workspace
+                {isDemo ? 'Demo Workspace' : 'Company Workspace'}
               </p>
             </div>
           </div>
@@ -201,7 +208,7 @@ export function Sidebar({
 
         {/* Navigation groups */}
         <nav className="flex-1 overflow-y-auto hide-scrollbar px-2.5 py-3 space-y-4">
-          {NAV_GROUPS.map((group) => (
+          {navGroups.map((group) => (
             <div key={group.title}>
               <div
                 className={cn(
@@ -253,21 +260,6 @@ export function Sidebar({
             </div>
           ))}
         </nav>
-
-        {/* Expand button when collapsed */}
-        {isCollapsed && onToggleCollapse && (
-          <div className="hidden md:flex justify-center border-t border-sidebar-border py-2.5">
-            <button
-              type="button"
-              onClick={onToggleCollapse}
-              className="rounded-lg p-2 text-gray-400 hover:bg-sidebar-hover hover:text-white cursor-pointer"
-              aria-label="Expand sidebar"
-              title="Expand sidebar"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          </div>
-        )}
       </aside>
     </>
   );

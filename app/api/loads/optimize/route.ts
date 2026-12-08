@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
         companyId: company.id,
         status: 'PENDING',
         isArchived: false,
-        loadPlanItems: { none: {} },
+        loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
         OR: [
           { scheduledDate: { gte: dayStart, lte: dayEnd } },
           { scheduledDate: null },
