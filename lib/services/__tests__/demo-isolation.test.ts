@@ -14,8 +14,18 @@ const REAL_COMP = '90000000-0000-4000-8000-000000000099';
 
 function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
   deletedScopes: { table: string; where: Record<string, unknown> }[];
+  createdTrucks: { id: string; name: string; status: string }[];
+  createdDrivers: { id: string; name: string; status: string }[];
+  createdPlans: { id: string; status: string }[];
+  createdPlanItems: { loadPlanId: string; deliveryId: string }[];
+  txOptions?: { maxWait?: number; timeout?: number };
 } {
   const deletedScopes: { table: string; where: Record<string, unknown> }[] = [];
+  const createdTrucks: { id: string; name: string; status: string }[] = [];
+  const createdDrivers: { id: string; name: string; status: string }[] = [];
+  const createdPlans: { id: string; status: string }[] = [];
+  const createdPlanItems: { loadPlanId: string; deliveryId: string }[] = [];
+  let txOptions: { maxWait?: number; timeout?: number } | undefined;
   let seq = 0;
   const nextUuid = () => `80000000-0000-4000-8000-${String(++seq).padStart(12, '0')}`;
 
@@ -67,7 +77,15 @@ function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
         deletedScopes.push({ table: 'loadPlanItem', where });
         return { count: 0 };
       },
-      createMany: async () => ({ count: 1 }),
+      createMany: async (args) => {
+        for (const row of args.data) {
+          createdPlanItems.push({
+            loadPlanId: row.loadPlanId,
+            deliveryId: row.deliveryId,
+          });
+        }
+        return { count: args.data.length };
+      },
     },
     deliveryExecutionAttempt: {
       deleteMany: async ({ where }) => {
@@ -81,7 +99,12 @@ function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
         deletedScopes.push({ table: 'loadPlan', where });
         return { count: 0 };
       },
-      create: async () => ({ id: nextUuid() }),
+      create: async (args) => {
+        const data = args.data as Record<string, unknown>;
+        const id = nextUuid();
+        createdPlans.push({ id, status: String(data.status) });
+        return { id };
+      },
     },
     deliveryItem: {
       deleteMany: async ({ where }) => {
@@ -119,7 +142,13 @@ function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
       },
       create: async (args) => {
         const data = args.data as Record<string, unknown>;
-        return { id: nextUuid(), plateNumber: String(data.plateNumber) };
+        const id = nextUuid();
+        createdTrucks.push({
+          id,
+          name: String(data.name),
+          status: String(data.status),
+        });
+        return { id, plateNumber: String(data.plateNumber) };
       },
     },
     driver: {
@@ -129,16 +158,34 @@ function makeFakeDemoDb(isDemo: boolean): DemoResetDb & {
       },
       create: async (args) => {
         const data = args.data as Record<string, unknown>;
-        return { id: nextUuid(), name: String(data.name) };
+        const id = nextUuid();
+        createdDrivers.push({
+          id,
+          name: String(data.name),
+          status: String(data.status),
+        });
+        return { id, name: String(data.name) };
       },
     },
   };
 
-  return {
+  const wrapper = {
     company: tx.company,
-    $transaction: async (fn) => fn(tx),
+    $transaction: async <T>(
+      fn: (t: DemoResetTx) => Promise<T>,
+      options?: { maxWait?: number; timeout?: number }
+    ) => {
+      wrapper.txOptions = options;
+      return fn(tx);
+    },
     deletedScopes,
+    createdTrucks,
+    createdDrivers,
+    createdPlans,
+    createdPlanItems,
+    txOptions,
   };
+  return wrapper;
 }
 
 describe('Sprint 20 — Demo Isolation & Company-Scoped Reset', () => {
@@ -180,6 +227,27 @@ describe('Sprint 20 — Demo Isolation & Company-Scoped Reset', () => {
         `Delete on ${op.table} missing companyId scope`
       );
     }
+
+    // Transaction timeout options & curated dataset coherence
+    assert.deepEqual(db.txOptions, { maxWait: 15000, timeout: 60000 });
+    assert.deepEqual(
+      db.createdTrucks.filter((t) => t.status === 'IN_USE').map((t) => t.name),
+      ['Flatbed 03', 'Reefer 04']
+    );
+    assert.deepEqual(
+      db.createdDrivers.filter((d) => d.status === 'ON_TRIP').map((d) => d.name),
+      ['Sarah Mitchell', 'Maria Santos']
+    );
+    assert.equal(
+      db.createdPlans.filter((p) => p.status === 'DISPATCHED').length,
+      2
+    );
+    const planIdsWithItems = new Set(db.createdPlanItems.map((i) => i.loadPlanId));
+    assert.equal(
+      db.createdPlans.every((p) => planIdsWithItems.has(p.id)),
+      true,
+      'Every curated load plan must have allocated deliveries'
+    );
   });
 
   it('returns clear 403 DEMO_RESTRICTED response and detects demo workspaces', async () => {

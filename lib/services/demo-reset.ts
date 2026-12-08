@@ -128,7 +128,10 @@ export interface DemoResetTx {
 
 export interface DemoResetDb {
   company: DemoResetTx['company'];
-  $transaction<T>(fn: (tx: DemoResetTx) => Promise<T>): Promise<T>;
+  $transaction<T>(
+    fn: (tx: DemoResetTx) => Promise<T>,
+    options?: { maxWait?: number; timeout?: number }
+  ): Promise<T>;
 }
 
 function atLocalTime(base: Date, dayOffset: number, hour: number, minute = 0): Date {
@@ -154,7 +157,8 @@ export async function resetDemoCompany(
     throw new NonDemoCompanyError(companyId);
   }
 
-  return client.$transaction(async (tx) => {
+  return client.$transaction(
+    async (tx) => {
     const company = await tx.company.findUnique({
       where: { id: companyId },
       select: { id: true, name: true, isDemo: true },
@@ -198,7 +202,7 @@ export async function resetDemoCompany(
     // 3. Seed 7 realistic SMB distribution trucks
     const truckSpecs = [
       { name: 'Box Truck 01', type: 'Box Truck', plateNumber: 'NWR-101', weightCapacity: 8000, status: TruckStatus.AVAILABLE, notes: '26ft liftgate dock truck' },
-      { name: 'Box Truck 02', type: 'Box Truck', plateNumber: 'NWR-102', weightCapacity: 8000, status: TruckStatus.IN_USE, notes: 'Metro core route unit' },
+      { name: 'Box Truck 02', type: 'Box Truck', plateNumber: 'NWR-102', weightCapacity: 8000, status: TruckStatus.AVAILABLE, notes: 'Metro core route unit' },
       { name: 'Flatbed 03', type: 'Flatbed', plateNumber: 'NWR-201', weightCapacity: 15000, status: TruckStatus.IN_USE, notes: 'Side-unload construction freight' },
       { name: 'Reefer 04', type: 'Refrigerated Truck', plateNumber: 'NWR-301', weightCapacity: 10000, status: TruckStatus.IN_USE, notes: 'Dual-zone chilled transport' },
       { name: 'Sprinter Van 05', type: 'Sprinter Van', plateNumber: 'NWR-401', weightCapacity: 3500, status: TruckStatus.AVAILABLE, notes: 'Tight urban alley access' },
@@ -212,7 +216,7 @@ export async function resetDemoCompany(
 
     // 4. Seed 9 drivers
     const driverSpecs = [
-      { name: 'Ahmed Khalil', phone: '555-0101', licenseNumber: 'CDL-B-4410', status: DriverStatus.ON_TRIP, notes: 'Morning wholesale route lead' },
+      { name: 'Ahmed Khalil', phone: '555-0101', licenseNumber: 'CDL-B-4410', status: DriverStatus.AVAILABLE, notes: 'Morning wholesale route lead' },
       { name: 'Sarah Mitchell', phone: '555-0102', licenseNumber: 'CDL-B-4512', status: DriverStatus.ON_TRIP, notes: 'Cold-chain certified' },
       { name: 'James Rodriguez', phone: '555-0103', licenseNumber: 'CDL-A-7732', status: DriverStatus.AVAILABLE, notes: 'Multi-stop downtown specialist' },
       { name: 'Maria Santos', phone: '555-0104', licenseNumber: 'CDL-A-8821', status: DriverStatus.ON_TRIP, notes: 'Flatbed & forklift jobsite delivery' },
@@ -239,10 +243,11 @@ export async function resetDemoCompany(
         completedAt: atLocalTime(now, 0, 7, 16),
         summary: {
           totalRows: 3,
-          validRows: 3,
-          importedRows: 3,
-          skippedRows: 0,
-          errorRows: 0,
+          inserted: 3,
+          updated: 0,
+          skipped: 0,
+          failed: 0,
+          totalDurationMs: 420,
         },
         rows: {
           create: [
@@ -269,7 +274,7 @@ export async function resetDemoCompany(
       },
     });
 
-    // 6. Seed 18 curated deliveries spanning -2d .. +3d
+    // 6. Seed 19 curated deliveries spanning -2d .. +3d
     const depot = 'Northwind Central Depot, 1400 Logistics Way';
     const deliverySpecs = [
       // 0-3: Completed yesterday & two days ago
@@ -399,13 +404,13 @@ export async function resetDemoCompany(
           { name: 'Dry Pantry Cases', sku: 'RST-DRY', qty: 35, unit: 'cartons', type: UnitType.STANDARD_WEIGHT, uWeight: 18, tWeight: 630 },
         ],
       },
-      // 9-10: Overdue unassigned PENDING deliveries (triggers operational exceptions)
+      // 9-10: Today unassigned PENDING deliveries (including reopened Attempt #1 delivery)
       {
         customer: 'Metro Office Supplies',
         address: '120 Market St, Suite 400',
         notes: 'Freight elevator closes at 17:00.',
         status: DeliveryStatus.PENDING,
-        dayOffset: -1,
+        dayOffset: 0,
         hour: 15,
         source: DeliverySource.CSV,
         externalId: 'ORD-2055',
@@ -418,10 +423,10 @@ export async function resetDemoCompany(
       {
         customer: 'Oakridge Hardware Co.',
         address: '550 Timber Mill Rd',
-        notes: 'Rescheduled from yesterday weather hold.',
+        notes: 'Reopened after prior closed-gate attempt — rescheduled for today afternoon.',
         status: DeliveryStatus.PENDING,
-        dayOffset: -2,
-        hour: 14,
+        dayOffset: 0,
+        hour: 16,
         source: DeliverySource.MANUAL,
         externalId: 'ORD-2044',
         items: [
@@ -462,7 +467,7 @@ export async function resetDemoCompany(
         customer: 'Bright Spark Electrical',
         address: '905 Conduit Way',
         notes: null,
-        status: DeliveryStatus.PENDING,
+        status: DeliveryStatus.ASSIGNED,
         dayOffset: 1,
         hour: 11,
         source: DeliverySource.MANUAL,
@@ -476,7 +481,7 @@ export async function resetDemoCompany(
         customer: 'Garden Grove Nursery',
         address: '77 Greenery Ln',
         notes: 'Unload next to south greenhouse.',
-        status: DeliveryStatus.PENDING,
+        status: DeliveryStatus.ASSIGNED,
         dayOffset: 1,
         hour: 14,
         source: DeliverySource.MANUAL,
@@ -577,7 +582,7 @@ export async function resetDemoCompany(
       deliveries.push(created);
     }
 
-    // 7. Seed 6 curated Load Plans spanning -1d .. +2d (including 1 intentional conflict + 1 missing driver)
+    // 7. Seed 7 curated Load Plans spanning -2d .. +1d (including 1 intentional conflict + 1 missing driver)
     const box1 = trucks[0];
     const box2 = trucks[1];
     const flatbed = trucks[2];
@@ -663,8 +668,8 @@ export async function resetDemoCompany(
         status: LoadPlanStatus.DRAFT,
         dispatchedAt: null as Date | null,
         reconciledAt: null as Date | null,
-        notes: 'Staging heavy wholesale run (review driver overlap before marking READY).',
-        deliveryIndices: [],
+        notes: 'Tomorrow bulk electrical & nursery staging — reassign driver to resolve overlap with Box Truck 02 before marking READY.',
+        deliveryIndices: [13, 14],
       },
     ];
 
@@ -982,15 +987,15 @@ export async function resetDemoCompany(
             companyId,
             userId: demoUserId,
             workspace: 'deliveries',
-            name: 'Overdue Unassigned',
-            query: 'schedule=overdue&status=PENDING',
+            name: 'Pending Queue',
+            query: 'status=PENDING',
           },
           {
             companyId,
             userId: demoUserId,
             workspace: 'dispatch',
-            name: 'Overdue Queue',
-            query: 'overdue=OVERDUE_ONLY',
+            name: 'Missing Driver',
+            query: 'assignment=UNASSIGNED_DRIVER',
           },
         ],
       });
@@ -1013,5 +1018,7 @@ export async function resetDemoCompany(
         importJobs: 1,
       },
     };
-  });
+    },
+    { maxWait: 15000, timeout: 60000 }
+  );
 }

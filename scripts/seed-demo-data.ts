@@ -37,6 +37,14 @@ async function main() {
     process.exit(1);
   }
 
+  const configuredDemoCompanyId = process.env.DEMO_COMPANY_ID?.trim();
+  if (configuredDemoCompanyId && member.company.id !== configuredDemoCompanyId) {
+    console.error(
+      `Refusing to seed: demo user company (${member.company.id}) does not match configured DEMO_COMPANY_ID (${configuredDemoCompanyId}).`
+    );
+    process.exit(1);
+  }
+
   const result = await resetDemoCompany(prisma, member.company.id, { demoUserId });
   console.log(`✅ Curated demo data seeded for ${result.companyName} (${result.companyId})`);
   console.log('Counts:', result.counts);
