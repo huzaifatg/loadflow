@@ -26,6 +26,7 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Select } from '@/components/ui/Select';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import type { AuthenticatedTrackingView } from '@/lib/services/tracking';
 
 const MILESTONE_TYPE_OPTIONS = [
@@ -271,11 +272,12 @@ export function CustomerTrackingPanel({
 
       <CardHeader
         title="Customer Shipment Tracking"
-        description="Share a secure, read-only live tracking portal with your customer — no account required"
+        description="Share a read-only milestone portal with your customer — reflects recorded updates (not live GPS) and never exposes internal notes"
         icon={<Share2 className="h-4 w-4" />}
         bordered
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <ContextualHelp topic="customer-tracking" variant="icon" align="right" />
             {link ? (
               <Badge tone={statusTone} size="sm" dot>
                 {link.status === 'ACTIVE'

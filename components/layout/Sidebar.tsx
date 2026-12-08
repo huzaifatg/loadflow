@@ -20,6 +20,7 @@ import {
   Building2,
   Kanban,
   ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 
 interface NavItem {
@@ -64,6 +65,7 @@ const NAV_GROUPS: NavGroup[] = [
     title: 'Workspace',
     items: [
       { label: 'Settings', href: '/settings', icon: Settings },
+      { label: 'Guide', href: '/guide', icon: BookOpen },
     ],
   },
 ];

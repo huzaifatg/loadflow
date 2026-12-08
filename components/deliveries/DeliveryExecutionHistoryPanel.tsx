@@ -19,6 +19,7 @@ import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import {
   EXECUTION_OUTCOME_META,
   FAILURE_REASON_LABELS,
@@ -170,6 +171,7 @@ export function DeliveryExecutionHistoryPanel({
             }
             icon={<AlertTriangle className="h-4 w-4 text-amber-600" />}
             bordered
+            actions={<ContextualHelp topic="delivery-recovery" variant="icon" align="right" />}
           />
 
           <CardContent className="space-y-4">

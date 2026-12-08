@@ -36,6 +36,7 @@ import { CapacityBar } from '@/components/ui/CapacityBar';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SavedViewsBar } from '@/components/ui/SavedViewsBar';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import type { CustomSavedView } from '@/lib/services/saved-views';
 import { QuickAssignResourcesDialog } from './QuickAssignResourcesDialog';
 import { QuickAllocateDeliveryDialog } from './QuickAllocateDeliveryDialog';
@@ -207,13 +208,16 @@ export function DispatchBoardClient({
       <PageHeader
         eyebrow={`Operating Date • ${board.operatingDateLabel}`}
         title="Dispatch Board"
-        description="Centralized dispatch control, unassigned delivery queue, resource availability intelligence, and real-time conflict detection."
+        description="Coordinate daily departures, assign pending deliveries to Draft loads, check fleet availability, and resolve scheduling conflicts."
         meta={
-          <Badge tone={board.isToday ? 'primary' : 'neutral'} size="md" dot>
-            {board.summary.plansOnOperatingDate}{' '}
-            {board.summary.plansOnOperatingDate === 1 ? 'plan' : 'plans'} on{' '}
-            {board.isToday ? 'Today' : board.operatingDate}
-          </Badge>
+          <div className="flex items-center gap-1.5">
+            <Badge tone={board.isToday ? 'primary' : 'neutral'} size="md" dot>
+              {board.summary.plansOnOperatingDate}{' '}
+              {board.summary.plansOnOperatingDate === 1 ? 'plan' : 'plans'} on{' '}
+              {board.isToday ? 'Today' : board.operatingDate}
+            </Badge>
+            <ContextualHelp topic="dispatch-board" variant="icon" />
+          </div>
         }
         actionLabel="New Load Plan"
         actionHref="/loads/new"
@@ -624,7 +628,7 @@ export function DispatchBoardClient({
                 Load Plan Dispatch Board ({board.loadPlans.length})
               </h2>
               <p className="text-xs text-gray-500">
-                Grouped by actual LoadPlan lifecycle status with real-time readiness & conflict checks
+                Grouped by load plan status with live dispatch readiness &amp; conflict checks
               </p>
             </div>
             <div className="flex items-center gap-2">

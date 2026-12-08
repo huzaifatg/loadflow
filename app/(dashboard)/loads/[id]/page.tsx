@@ -12,6 +12,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { AllocationPanel } from '@/components/loads/AllocationPanel';
 import {
   LoadExecutionPanel,
@@ -269,6 +270,7 @@ export default async function LoadPlanBuilderPage({
                 {planReadiness.readinessLabel}
               </Badge>
             )}
+            <ContextualHelp topic="load-lifecycle" variant="icon" />
           </div>
         }
       >

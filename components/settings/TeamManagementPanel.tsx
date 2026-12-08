@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { toast } from 'sonner';
 
 export interface MemberView {
@@ -129,7 +130,7 @@ export function TeamManagementPanel({
 
   return (
     <Card className="overflow-hidden">
-      <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4">
+      <div className="border-b border-gray-100 bg-gray-50/50 px-6 py-4 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
             <Users className="h-4.5 w-4.5" />
@@ -141,6 +142,7 @@ export function TeamManagementPanel({
             </p>
           </div>
         </div>
+        <ContextualHelp topic="team-roles" variant="icon" align="right" preserveFormContext />
       </div>
 
       <div className="space-y-6 p-6">

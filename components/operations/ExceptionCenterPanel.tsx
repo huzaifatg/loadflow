@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { Card, CardHeader, CardContent } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { cn } from '@/lib/utils';
 import type {
   OperationalException,
@@ -74,7 +75,7 @@ export function ExceptionCenterPanel({
     <Card id="exception-center">
       <CardHeader
         title="Operational Exception Center"
-        description="Live dispatch blockers, overdue orders, capacity violations, and resource conflicts derived from active company data"
+        description="Live blockers, scheduling conflicts, and failed or returned follow-ups derived from active company data — items clear automatically once resolved"
         icon={
           counts.critical > 0 ? (
             <AlertOctagon className="h-4 w-4 text-rose-600" />
@@ -86,7 +87,9 @@ export function ExceptionCenterPanel({
         }
         bordered
         actions={
-          <div className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-100/80 p-0.5 text-xs">
+          <div className="flex items-center gap-2">
+            <ContextualHelp topic="exception-center" variant="icon" align="right" />
+            <div className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-100/80 p-0.5 text-xs">
             {(
               [
                 { key: 'all', label: 'All', count: counts.all },
@@ -121,6 +124,7 @@ export function ExceptionCenterPanel({
                 </span>
               </button>
             ))}
+            </div>
           </div>
         }
       />

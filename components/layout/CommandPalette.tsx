@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Calendar,
   Settings,
+  BookOpen,
   Plus,
   ArrowRight,
   Loader2,
@@ -123,6 +124,14 @@ const STATIC_COMMANDS: PaletteItem[] = [
     sublabel: 'Bulk import deliveries, trucks, or drivers from CSV',
     href: '/import',
     icon: <FileUp className="h-4 w-4 text-gray-500" />,
+  },
+  {
+    id: 'act-guide',
+    group: 'Quick Actions',
+    label: 'Open LoadFlow Guide',
+    sublabel: 'Workflow documentation, planning comparisons, and glossary',
+    href: '/guide',
+    icon: <BookOpen className="h-4 w-4 text-primary-600" />,
   },
   {
     id: 'wf-exceptions',

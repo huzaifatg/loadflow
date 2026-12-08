@@ -297,7 +297,7 @@ export function Topbar({
                 className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
               >
                 <BookOpen className="h-4 w-4 text-gray-400" />
-                <span>Getting Started Guide</span>
+                <span>LoadFlow Guide</span>
               </Link>
               <div className="my-1 border-t border-gray-100" />
               <button

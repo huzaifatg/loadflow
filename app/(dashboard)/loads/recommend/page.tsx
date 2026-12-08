@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { SlidersHorizontal } from 'lucide-react';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { ButtonLink } from '@/components/ui/Button';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { RecommendationView } from '@/components/loads/RecommendationView';
 import { getCurrentUser } from '@/lib/auth';
 
@@ -19,8 +20,14 @@ export default async function RecommendPage() {
         ]}
         eyebrow="Intelligent Dispatch"
         title="Fleet & Driver Recommendation Engine"
-        description="Evaluate pending deliveries for a target date, score eligible trucks and drivers across capacity fit, availability, and workload, and create a draft load plan in one click."
+        description="Scores eligible trucks and drivers across capacity fit, availability, and recent workload to build a single Draft load plan for your target date."
       >
+        <ContextualHelp
+          topic="recommendations"
+          variant="link"
+          label="How is this scored?"
+          align="right"
+        />
         <ButtonLink href="/loads/optimize" variant="secondary" size="sm">
           <SlidersHorizontal className="h-3.5 w-3.5 text-primary-600" />
           Multi-Truck Optimizer

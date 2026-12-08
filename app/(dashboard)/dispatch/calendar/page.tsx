@@ -18,6 +18,7 @@ import { prisma } from '@/lib/prisma';
 import { getAuthContext, getCurrentUser } from '@/lib/auth';
 import { getDispatchCalendarData } from '@/lib/services/dispatch-board';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { MetricCard } from '@/components/ui/MetricCard';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ButtonLink } from '@/components/ui/Button';
@@ -86,7 +87,8 @@ export default async function DispatchCalendarPage({
       <PageHeader
         eyebrow={`Weekly Dispatch Schedule • ${calendar.weekRangeLabel}`}
         title="Dispatch Calendar"
-        description="Chronological 7-day fleet schedule with live dispatch readiness, resource commitments, and unassigned delivery deadlines."
+        description="View scheduled load plans across the 7-day week to balance fleet capacity and identify potential truck or driver scheduling conflicts early."
+        meta={<ContextualHelp topic="dispatch-calendar" variant="icon" />}
         actionLabel="New Load Plan"
         actionHref="/loads/new"
       >

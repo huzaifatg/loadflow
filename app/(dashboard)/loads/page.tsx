@@ -290,7 +290,7 @@ export default async function LoadsPage({
             description={
               query || statusFilter !== 'ALL'
                 ? 'Try clearing your search query or switching the lifecycle status tab.'
-                : 'Initialize a draft load plan to allocate pending customer deliveries onto an available truck.'
+                : 'Create a draft load plan manually to allocate pending deliveries onto a truck, or run Smart Recommendations to match your fleet.'
             }
             actionLabel="Create Load Plan"
             actionHref="/loads/new"

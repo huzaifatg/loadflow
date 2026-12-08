@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { Badge, StatusBadge } from '@/components/ui/Badge';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Textarea } from '@/components/ui/Textarea';
+import { ContextualHelp } from '@/components/ui/ContextualHelp';
 import { cn } from '@/lib/utils';
 import {
   EXECUTION_OUTCOME_META,
@@ -351,6 +352,12 @@ export function LoadExecutionPanel({
           bordered
           actions={
             <div className="flex flex-wrap items-center gap-2">
+              <ContextualHelp
+                topic="delivery-execution"
+                variant="link"
+                label="How reconciliation works"
+                align="right"
+              />
               {isDispatched && (
                 <Button
                   type="button"
@@ -416,6 +423,12 @@ export function LoadExecutionPanel({
                     </span>
                   )}
                 </div>
+
+                {isDispatched && (
+                  <p className="text-[11px] text-gray-500">
+                    Close a dispatched load only after recording every stop’s outcome. Unsuccessful stops remain open for recovery and re-planning.
+                  </p>
+                )}
 
                 <div className="h-2 w-full overflow-hidden rounded-full bg-gray-200">
                   <div
