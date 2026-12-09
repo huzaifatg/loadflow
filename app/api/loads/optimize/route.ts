@@ -2,8 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { getAuthContext } from '@/lib/auth'
 import { unauthorizedResponse } from '@/lib/security'
-import { startOfDay, endOfDay } from 'date-fns'
-import { optimizeLoads } from '@/lib/services/load-optimizer'
+import { generateOptimizedLoadProposal, type OptimizeProposalDb } from '@/lib/services/load-optimizer'
 
 export async function POST(request: NextRequest) {
   try {
@@ -31,85 +30,21 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const dayStart = startOfDay(targetDate)
-    const dayEnd = endOfDay(targetDate)
+    const proposal = await generateOptimizedLoadProposal(
+      prisma as unknown as OptimizeProposalDb,
+      company.id,
+      targetDate,
+    )
 
-    // ── Fetch eligible deliveries ──
-    // PENDING deliveries that are not assigned to any load plan
-    // and are either scheduled for the target date or have no scheduled date
-    const eligibleDeliveries = await prisma.delivery.findMany({
-      where: {
-        companyId: company.id,
-        status: 'PENDING',
-        isArchived: false,
-        loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
-        OR: [
-          { scheduledDate: { gte: dayStart, lte: dayEnd } },
-          { scheduledDate: null },
-        ],
-      },
-      include: {
-        items: {
-          orderBy: { sortOrder: 'asc' },
-          take: 3,
-          select: { productName: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    })
-
-    if (eligibleDeliveries.length === 0) {
-      return NextResponse.json(
-        { error: 'No eligible deliveries found. All deliveries are either assigned or not in PENDING status.' },
-        { status: 400 },
-      )
+    if (!proposal.ok) {
+      return NextResponse.json({ error: proposal.error }, { status: proposal.status })
     }
-
-    // ── Fetch eligible trucks ──
-    // Available, non-archived trucks that are NOT already assigned on the target date
-    const allAvailableTrucks = await prisma.truck.findMany({
-      where: {
-        companyId: company.id,
-        status: 'AVAILABLE',
-        isArchived: false,
-      },
-      select: {
-        id: true,
-        name: true,
-        plateNumber: true,
-        weightCapacity: true,
-      },
-      orderBy: { weightCapacity: 'desc' },
-    })
-
-    // Filter out trucks that already have a plan on this date
-    const existingPlansOnDate = await prisma.loadPlan.findMany({
-      where: {
-        companyId: company.id,
-        date: { gte: dayStart, lte: dayEnd },
-      },
-      select: { truckId: true },
-    })
-
-    const assignedTruckIds = new Set(existingPlansOnDate.map(p => p.truckId))
-    const eligibleTrucks = allAvailableTrucks.filter(t => !assignedTruckIds.has(t.id))
-
-    if (eligibleTrucks.length === 0) {
-      return NextResponse.json(
-        { error: 'No eligible trucks available. All trucks are either in use, archived, or already assigned to a plan on this date.' },
-        { status: 400 },
-      )
-    }
-
-    // ── Run FFD optimization ──
-    const result = optimizeLoads({
-      deliveries: eligibleDeliveries,
-      trucks: eligibleTrucks,
-    })
 
     return NextResponse.json({
-      date: targetDate.toISOString(),
-      ...result,
+      date: proposal.date,
+      plans: proposal.plans,
+      unassigned: proposal.unassigned,
+      stats: proposal.stats,
     })
   } catch (error) {
     console.error('[loads_optimize_POST]', error)

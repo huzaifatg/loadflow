@@ -21,4 +21,7 @@ Every verification claim in Sprint 22 strictly distinguishes what was actually e
   - `npx tsx scripts/migrate-sprint22.ts` (dry-run only; 39 statements parsed, zero DB writes) — **Verified**.
   - `npx eslint` on all Phase 1 files — **Verified** (0 errors/warnings).
   - Unit & Integration tests (`workflow-validation.test.ts`, `event-integration.test.ts` + full regression suite): **`427/427` passing across `164` suites** (`0` failed, `0` skipped) — **Unit/Mock-TX Integration-tested**.
-- Remaining code modules (`S22-05`..`S22-12`): **Not yet tested** (starting in Checkpoint 3).
+- **Phases 2 & 3 (`S22-05`, `S22-06`, `S22-07`):**
+  - `npx eslint` on optimizer extract, activity/notifications, condition evaluator, action handlers, simulator, engine, processor, service, and tests — **Verified** (0 errors).
+  - Unit & In-Memory Integration tests (`engine-reliability.test.ts`, `actions-simulation.test.ts` + full regression suite): **`435/435` passing across `166` suites** (`0` failed, `0` skipped) — **Unit/Mock-DB Integration-tested** (note: real PostgreSQL row locking awaits migration authorization in `OWNER-ACTIONS.md`).
+- Remaining code modules (`S22-08`..`S22-12`): **Not yet tested** (starting in Checkpoint 4).

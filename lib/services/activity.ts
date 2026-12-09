@@ -6,7 +6,7 @@
 
 import type { Prisma } from '@prisma/client'
 
-export type ActivityEntityType = 'LOAD_PLAN' | 'DELIVERY' | 'COMPANY'
+export type ActivityEntityType = 'LOAD_PLAN' | 'DELIVERY' | 'COMPANY' | 'AUTOMATION'
 
 export const ACTIVITY_TYPES = [
   'LOAD_PLAN_CREATED',
@@ -45,6 +45,9 @@ export const ACTIVITY_TYPES = [
   'INVITATION_REVOKED',
   'MEMBER_REMOVED',
   'ACCESS_REQUEST_APPROVED',
+  'AUTOMATION_NOTIFICATION',
+  'AUTOMATION_PROPOSAL_GENERATED',
+  'AUTOMATION_SUMMARY_GENERATED',
 ] as const
 
 export type ActivityType = (typeof ACTIVITY_TYPES)[number]
@@ -74,6 +77,9 @@ export const NOTIFIABLE_ACTIVITY_TYPES: readonly ActivityType[] = [
   'DELIVERY_CANCELLED',
   'DELIVERY_ARCHIVED',
   'DELIVERY_REOPENED_FOR_REPLANNING',
+  'AUTOMATION_NOTIFICATION',
+  'AUTOMATION_PROPOSAL_GENERATED',
+  'AUTOMATION_SUMMARY_GENERATED',
 ]
 
 type ActivityWriter = {

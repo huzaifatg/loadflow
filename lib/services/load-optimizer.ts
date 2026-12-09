@@ -9,6 +9,7 @@
 //   - O(n log n + n × m) where n = deliveries, m = trucks
 
 import { toNumber, getItemSummary } from '@/lib/delivery-items'
+import { startOfDay, endOfDay } from 'date-fns'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -176,4 +177,143 @@ export function optimizeLoads(input: OptimizeInput): OptimizeResult {
   }
 
   return { plans, unassigned, stats }
+}
+
+export interface OptimizeProposalDb {
+  delivery: {
+    findMany: (args: Record<string, unknown>) => Promise<
+      {
+        id: string
+        customerName: string
+        deliveryAddress: string
+        weight: unknown
+        scheduledDate: Date | null
+        items?: { productName: string }[]
+      }[]
+    >
+    count?: (args: Record<string, unknown>) => Promise<number>
+  }
+  truck: {
+    findMany: (args: Record<string, unknown>) => Promise<
+      {
+        id: string
+        name: string
+        plateNumber: string
+        weightCapacity: number
+      }[]
+    >
+  }
+  loadPlan: {
+    findMany: (args: Record<string, unknown>) => Promise<{ truckId: string }[]>
+  }
+}
+
+export function buildEligiblePendingDeliveriesWhere(companyId: string, targetDate: Date) {
+  const dayStart = startOfDay(targetDate)
+  const dayEnd = endOfDay(targetDate)
+  return {
+    companyId,
+    status: 'PENDING',
+    isArchived: false,
+    loadPlanItems: { none: { loadPlan: { status: { in: ['DRAFT', 'READY', 'DISPATCHED'] } } } },
+    OR: [
+      { scheduledDate: { gte: dayStart, lte: dayEnd } },
+      { scheduledDate: null },
+    ],
+  }
+}
+
+export async function countEligiblePendingDeliveries(
+  db: Pick<OptimizeProposalDb, 'delivery'>,
+  companyId: string,
+  targetDate: Date,
+): Promise<number> {
+  const where = buildEligiblePendingDeliveriesWhere(companyId, targetDate)
+  if (typeof db.delivery.count === 'function') {
+    return db.delivery.count({ where })
+  }
+  const rows = await db.delivery.findMany({ where, select: { id: true } })
+  return rows.length
+}
+
+/**
+ * Shared company-scoped entry point for generating an FFD optimized load proposal
+ * without committing any load plans or allocating deliveries. Reused by both
+ * POST /api/loads/optimize and Sprint 22 workflow automation actions/previews.
+ */
+export async function generateOptimizedLoadProposal(
+  db: OptimizeProposalDb,
+  companyId: string,
+  targetDate: Date,
+): Promise<
+  | ({ ok: true; date: string } & OptimizeResult)
+  | { ok: false; status: 400; error: string }
+> {
+  const dayStart = startOfDay(targetDate)
+  const dayEnd = endOfDay(targetDate)
+
+  const eligibleDeliveries = await db.delivery.findMany({
+    where: buildEligiblePendingDeliveriesWhere(companyId, targetDate),
+    include: {
+      items: {
+        orderBy: { sortOrder: 'asc' },
+        take: 3,
+        select: { productName: true },
+      },
+    },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  if (eligibleDeliveries.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'No eligible deliveries found. All deliveries are either assigned or not in PENDING status.',
+    }
+  }
+
+  const allAvailableTrucks = await db.truck.findMany({
+    where: {
+      companyId,
+      status: 'AVAILABLE',
+      isArchived: false,
+    },
+    select: {
+      id: true,
+      name: true,
+      plateNumber: true,
+      weightCapacity: true,
+    },
+    orderBy: { weightCapacity: 'desc' },
+  })
+
+  const existingPlansOnDate = await db.loadPlan.findMany({
+    where: {
+      companyId,
+      date: { gte: dayStart, lte: dayEnd },
+    },
+    select: { truckId: true },
+  })
+
+  const assignedTruckIds = new Set(existingPlansOnDate.map(p => p.truckId))
+  const eligibleTrucks = allAvailableTrucks.filter(t => !assignedTruckIds.has(t.id))
+
+  if (eligibleTrucks.length === 0) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'No eligible trucks available. All trucks are either in use, archived, or already assigned to a plan on this date.',
+    }
+  }
+
+  const result = optimizeLoads({
+    deliveries: eligibleDeliveries,
+    trucks: eligibleTrucks,
+  })
+
+  return {
+    ok: true,
+    date: targetDate.toISOString(),
+    ...result,
+  }
 }

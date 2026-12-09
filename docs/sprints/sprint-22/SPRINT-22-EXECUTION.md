@@ -1,14 +1,14 @@
 # Sprint 22 Execution Log — LoadFlow Studio: Visual Workflow Automation
 
 - **Objective:** Deliver a native, durable, visual workflow automation studio (**LoadFlow Studio — Automations**) inside LoadFlow supporting **WHEN -> IF -> THEN** workflows across CSV imports, load creation, dispatch, delivery outcomes, and load reconciliation.
-- **Current Phase:** Phase 1 Complete -> Starting Phases 2 & 3 (`S22-05`, `S22-06`, `S22-07`: Execution Engine, Optimizer Extract & Real Actions).
-- **Baseline:** Branched `feature/sprint-22-workflow-automation` from `main` (`9a2f171`; `417/417` -> currently `427/427` tests passing across `164` suites).
+- **Current Phase:** Phases 2 & 3 Complete -> Starting Phase 4 (`S22-08`: Roles, Demo Reset Extension & REST APIs).
+- **Baseline:** Branched `feature/sprint-22-workflow-automation` from `main` (`9a2f171`; `417/417` -> currently `435/435` tests passing across `166` suites).
 
 ## Milestones
 - [x] Phase 0 — Branch setup, repo audit, architecture lock, and persistent continuity docs (`docs/sprints/sprint-22/`).
 - [x] Phase 1 — Prisma schema, additive SQL migration + dry-run script, client-safe capability registry, validator, summary, templates, transactional outbox & domain event hooks.
-- [ ] Phase 2 — Trigger matching, condition evaluator, revision semantics, lease-based claiming, idempotent execution engine, retries & loop prevention.
-- [ ] Phase 3 — Reusable `generateOptimizedLoadProposal`, internal Notification Center integration, deterministic reconciliation/follow-up summaries, and dry-run simulator.
+- [x] Phase 2 — Trigger matching, condition evaluator, revision semantics, lease-based claiming, idempotent execution engine, retries & loop prevention.
+- [x] Phase 3 — Reusable `generateOptimizedLoadProposal`, internal Notification Center integration, deterministic reconciliation/follow-up summaries, and dry-run simulator.
 - [ ] Phase 4 — REST APIs, OWNER/ADMIN/MEMBER authorization, protected processor endpoint with kill switch, and server-side demo restriction.
 - [ ] Phase 5 — Visual workflow builder, Studio overview, execution history, output review cards, Sidebar, Topbar breadcrumbs, Command Palette.
 - [ ] Phase 6 — Interactive templates, step-by-step test previews, demo experimentation mode, Guide section & contextual help.

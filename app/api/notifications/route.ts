@@ -38,13 +38,22 @@ export async function GET() {
     const summary = summarizeExceptions(exceptions);
 
     const formattedActivities = activities.map((evt) => {
+      const meta = (evt.metadata as { targetHref?: unknown } | null) ?? null;
+      const metaHref =
+        typeof meta?.targetHref === 'string' && meta.targetHref.startsWith('/')
+          ? meta.targetHref
+          : null;
+      const isAutomationEvent = evt.entityType === 'AUTOMATION';
       const isUnread =
-        evt.actorId !== auth.userId &&
+        (isAutomationEvent || evt.actorId !== auth.userId) &&
         (!lastReadAt || new Date(evt.createdAt) > new Date(lastReadAt));
       const href =
-        evt.entityType === 'LOAD_PLAN'
-          ? `/loads/${evt.entityId}`
-          : `/deliveries/${evt.entityId}`;
+        metaHref ??
+        (evt.entityType === 'AUTOMATION'
+          ? `/automations/${evt.entityId}`
+          : evt.entityType === 'LOAD_PLAN'
+            ? `/loads/${evt.entityId}`
+            : `/deliveries/${evt.entityId}`);
       return {
         id: evt.id,
         entityType: evt.entityType,
