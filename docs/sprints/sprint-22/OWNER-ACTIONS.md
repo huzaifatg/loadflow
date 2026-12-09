@@ -10,11 +10,12 @@ Complete the steps below when you are ready to promote `feature/sprint-22-workfl
 
 Review `prisma/sql/sprint22_workflow_automation.sql` first, then run:
 
-1. Dry-run inspection (safe, no DB writes):
+1. Take a database snapshot/backup in Supabase before applying DDL.
+2. Dry-run inspection (safe, no DB writes):
    - `npx tsx scripts/migrate-sprint22.ts`
-2. Apply when authorized against your target database:
+3. Apply when authorized against your target database:
    - `npx tsx scripts/migrate-sprint22.ts --apply`
-3. Verify Prisma schema parity:
+4. Verify Prisma schema parity:
    - `npx prisma validate`
 
 *(Note: All ordinary LoadFlow features continue working normally even before this migration is applied because domain event outbox helpers and UI routes guard against unmigrated tables cleanly via `isPrismaSchemaSyncError`.)*
@@ -52,3 +53,12 @@ Ensure existing Sprint 20 commercial settings remain configured before onboardin
 - Disable public Supabase self-signups (`Allow new users to sign up` = OFF).
 - Keep `SUPABASE_SERVICE_ROLE_KEY`, `PLATFORM_ADMIN_EMAILS`, `DEMO_COMPANY_ID`, and `DEMO_RESET_SECRET` configured server-side.
 - Populate final legal/contact variables (`NEXT_PUBLIC_LEGAL_ENTITY_NAME`, `NEXT_PUBLIC_REGISTERED_ADDRESS`, `NEXT_PUBLIC_CONTACT_EMAIL`, `NEXT_PUBLIC_PRIVACY_EMAIL`, `NEXT_PUBLIC_HOSTING_PROVIDER`, `NEXT_PUBLIC_GOVERNING_LAW`) when finalizing legal disclosures.
+
+---
+
+## 5. Git Promotion & Deployment Order
+
+1. Review branch `feature/sprint-22-workflow-automation` (all Sprint 22 changes isolated; `main` remains untouched at `9a2f171`).
+2. Apply Section 1 (Supabase migration) **before** or together with deploying the updated app so `/api/automations/*` and `/automations` persist live rules cleanly.
+3. Configure `AUTOMATION_PROCESSOR_SECRET` (or `CRON_SECRET`) and schedule `POST /api/internal/automations/process`.
+4. Merge `feature/sprint-22-workflow-automation` into `main` and push when ready for deployment.

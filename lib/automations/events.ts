@@ -105,12 +105,15 @@ async function ensureAutomationEventsTableExists(): Promise<boolean> {
     return false;
   }
 
+  const probe = (
+    globalThis as { __loadflowCheckAutomationEventsTable?: () => Promise<boolean> }
+  ).__loadflowCheckAutomationEventsTable;
+  if (typeof probe !== 'function') {
+    return true;
+  }
+
   try {
-    const { prisma } = await import('../prisma');
-    const rows = await prisma.$queryRawUnsafe<{ tbl: string | null }[]>(
-      "SELECT to_regclass('public.automation_events')::text AS tbl"
-    );
-    const exists = Boolean(rows?.[0]?.tbl);
+    const exists = await probe();
     cachedEventsTableReady = { value: exists, checkedAt: Date.now() };
     return exists;
   } catch {
