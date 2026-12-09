@@ -93,11 +93,24 @@ export function boundEventPayload(payload: Record<string, unknown>): Record<stri
 let cachedEventsTableReady: { value: boolean; checkedAt: number } | null = null;
 const NEGATIVE_PROBE_TTL_MS = 30_000;
 
+/**
+ * Returns true when automation processing is configured/enabled on this environment,
+ * in which case a missing `automation_events` table MUST fail loudly rather than drop events.
+ */
+export function isAutomationOutboxStrictMode(): boolean {
+  const flag = process.env.AUTOMATION_PROCESSING_ENABLED?.trim().toLowerCase();
+  if (flag === 'false' || flag === '0' || flag === 'off') return false;
+  if (flag === 'true' || flag === '1' || flag === 'on') return true;
+  return Boolean(process.env.AUTOMATION_PROCESSOR_SECRET?.trim());
+}
+
 async function ensureAutomationEventsTableExists(): Promise<boolean> {
   if (cachedEventsTableReady?.value === true) {
     return true;
   }
+  const strict = isAutomationOutboxStrictMode();
   if (
+    !strict &&
     cachedEventsTableReady &&
     !cachedEventsTableReady.value &&
     Date.now() - cachedEventsTableReady.checkedAt < NEGATIVE_PROBE_TTL_MS
@@ -106,20 +119,46 @@ async function ensureAutomationEventsTableExists(): Promise<boolean> {
   }
 
   const probe = (
-    globalThis as { __loadflowCheckAutomationEventsTable?: () => Promise<boolean> }
+    globalThis as {
+      __loadflowCheckAutomationEventsTable?: () => Promise<'exists' | 'missing' | 'error' | boolean>;
+    }
   ).__loadflowCheckAutomationEventsTable;
   if (typeof probe !== 'function') {
     return true;
   }
 
+  let outcome: 'exists' | 'missing' | 'error' = 'error';
   try {
-    const exists = await probe();
-    cachedEventsTableReady = { value: exists, checkedAt: Date.now() };
-    return exists;
+    const raw = await probe();
+    if (raw === 'exists' || raw === true) outcome = 'exists';
+    else if (raw === 'missing' || raw === false) outcome = 'missing';
+    else outcome = 'error';
   } catch {
-    cachedEventsTableReady = { value: false, checkedAt: Date.now() };
-    return false;
+    outcome = 'error';
   }
+
+  if (outcome === 'exists') {
+    cachedEventsTableReady = { value: true, checkedAt: Date.now() };
+    return true;
+  }
+
+  // On transient probe errors, do not cache negative state and do not skip writes:
+  // allow the caller's healthy transaction to execute `automationEvent.createMany`.
+  if (outcome === 'error') {
+    return true;
+  }
+
+  if (strict) {
+    throw new Error(
+      'Automation outbox table public.automation_events is missing while automations are enabled.'
+    );
+  }
+
+  cachedEventsTableReady = { value: false, checkedAt: Date.now() };
+  console.warn(
+    '[Automations] Skipping outbox write because public.automation_events is not yet migrated.'
+  );
+  return false;
 }
 
 /** Reset the outbox table probe cache (for automated tests). */

@@ -159,6 +159,7 @@ export async function processAutomationEvents(
     if (claim.count !== 1) continue;
     eventsClaimed++;
 
+    let claimedAttemptCount = 1;
     try {
       const event = await db.automationEvent.findFirst({
         where: { id: cand.id, claimedBy: workerId },
@@ -169,6 +170,7 @@ export async function processAutomationEvents(
         },
       });
       if (!event) continue;
+      claimedAttemptCount = Number(event.attemptCount ?? 1);
 
       if (event.origin === 'AUTOMATION') {
         ignoredOriginCount++;
@@ -280,13 +282,15 @@ export async function processAutomationEvents(
         },
       });
     } catch (err) {
+      const sanitized = sanitizeAutomationError(err);
+      const isTransient = classifyExecutionError(err) === 'transient';
       await db.automationEvent.updateMany({
         where: { id: cand.id, claimedBy: workerId },
         data: {
-          status: 'FAILED',
+          status: isTransient && claimedAttemptCount < 5 ? 'PENDING' : 'FAILED',
           claimedBy: null,
           leaseExpiresAt: null,
-          errorMessage: sanitizeAutomationError(err),
+          errorMessage: isTransient && claimedAttemptCount < 5 ? `${sanitized} (Retrying dispatch)` : sanitized,
         },
       });
     }

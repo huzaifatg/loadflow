@@ -126,16 +126,18 @@ function resolvePrismaClient(): PrismaClient {
 
 export const prisma: PrismaClient = resolvePrismaClient();
 
+export type AutomationOutboxProbeResult = 'exists' | 'missing' | 'error';
+
 (
-  globalThis as { __loadflowCheckAutomationEventsTable?: () => Promise<boolean> }
+  globalThis as { __loadflowCheckAutomationEventsTable?: () => Promise<AutomationOutboxProbeResult> }
 ).__loadflowCheckAutomationEventsTable = async () => {
   try {
     const rows = await prisma.$queryRawUnsafe<{ tbl: string | null }[]>(
       "SELECT to_regclass('public.automation_events')::text AS tbl"
     );
-    return Boolean(rows?.[0]?.tbl);
+    return rows?.[0]?.tbl ? 'exists' : 'missing';
   } catch {
-    return false;
+    return 'error';
   }
 };
 

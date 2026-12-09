@@ -36,12 +36,12 @@ function formatConditionValue(cond: WorkflowConditionNode): string {
 
   if (cond.field === 'ELIGIBLE_UNASSIGNED_DELIVERIES_COUNT') {
     const opPhrase = OPERATOR_REGISTRY[cond.operator]?.phrase ?? cond.operator;
-    return `${opPhrase} ${cond.value ?? 0} eligible deliveries remain unassigned`;
+    return `eligible unassigned delivery count ${opPhrase} ${cond.value ?? 0}`;
   }
 
   if (cond.field === 'IMPORT_COMMITTED_COUNT') {
     const opPhrase = OPERATOR_REGISTRY[cond.operator]?.phrase ?? cond.operator;
-    return `${opPhrase} ${cond.value ?? 0} deliveries were imported`;
+    return `imported delivery count ${opPhrase} ${cond.value ?? 0}`;
   }
 
   if (cond.field === 'LOAD_UTILIZATION_PCT') {

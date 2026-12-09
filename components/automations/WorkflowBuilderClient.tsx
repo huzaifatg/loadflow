@@ -711,8 +711,8 @@ export function WorkflowBuilderClient({
         </div>
 
         {/* Dynamic Plain-Language Summary Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/70 px-3.5 py-2.5 text-xs">
-          <div className="flex items-start gap-2 min-w-0 flex-1">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 rounded-lg border border-gray-200/80 bg-gray-50/70 px-3.5 py-2.5 text-xs">
+          <div className="flex items-start gap-2 min-w-0 sm:flex-1">
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary-600" />
             <p className="text-gray-700 leading-relaxed font-medium">{humanSummary}</p>
           </div>
@@ -959,7 +959,7 @@ export function WorkflowBuilderClient({
                                   {opMeta?.requiresValue && (
                                     <span className="font-bold text-gray-900">
                                       {String(cond.value ?? '')}
-                                      {condMeta?.unit ? ` ${condMeta.unit}` : ''}
+                                      {condMeta?.unit === '%' ? '%' : ''}
                                     </span>
                                   )}
                                 </p>

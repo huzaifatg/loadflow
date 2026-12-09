@@ -18,7 +18,12 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { ActionOutputCard } from './ActionOutputCard';
 import { ACTION_REGISTRY, TRIGGER_REGISTRY } from '@/lib/automations/registry';
-import type { ActionOutputPayload, ActionType, TriggerType } from '@/lib/automations/types';
+import type {
+  ActionOutputPayload,
+  ActionType,
+  ConditionEvaluationResult,
+  TriggerType,
+} from '@/lib/automations/types';
 
 export interface ExecutionActionRunRecord {
   id: string;
@@ -26,7 +31,8 @@ export interface ExecutionActionRunRecord {
   sortOrder: number;
   actionType: ActionType;
   status: string;
-  attemptCount: number;
+  summary?: string | null;
+  targetHref?: string | null;
   outputType?: string | null;
   outputPayload?: ActionOutputPayload | null;
   errorMessage?: string | null;
@@ -37,9 +43,10 @@ export interface AutomationExecutionRecord {
   id: string;
   automationId: string;
   status: string;
-  attemptCount: number;
-  maxAttempts: number;
-  skipReason?: string | null;
+  retryCount: number;
+  maxRetries: number;
+  outputSummary?: string | null;
+  conditionResults?: ConditionEvaluationResult[] | null;
   errorMessage?: string | null;
   createdAt: string;
   startedAt?: string | null;
@@ -238,11 +245,11 @@ export function ExecutionHistoryPanel({
                         </Badge>
                       </div>
                       <p className="mt-0.5 text-[11px] text-gray-500 truncate">
-                        {exec.skipReason
-                          ? exec.skipReason
-                          : exec.errorMessage
+                        {exec.errorMessage
                           ? exec.errorMessage
-                          : `${exec.actionRuns.length} step(s) • Attempt ${exec.attemptCount}/${exec.maxAttempts}`}
+                          : exec.outputSummary
+                          ? exec.outputSummary
+                          : `${exec.actionRuns.length} step(s) • Retry ${exec.retryCount ?? 0}/${exec.maxRetries ?? 3}`}
                         {' • '}
                         {formatDistanceToNow(new Date(exec.createdAt), { addSuffix: true })}
                       </p>
@@ -278,9 +285,31 @@ export function ExecutionHistoryPanel({
                       </div>
                     )}
 
-                    {exec.skipReason && (
+                    {exec.conditionResults && exec.conditionResults.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                          Evaluated Conditions
+                        </p>
+                        {exec.conditionResults.map((cond, idx) => (
+                          <div
+                            key={`${cond.conditionId}-${idx}`}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-gray-200 bg-white px-3 py-1.5 text-xs"
+                          >
+                            <span className="text-gray-700">{cond.explanation}</span>
+                            <Badge tone={cond.passed ? 'success' : 'neutral'} size="sm">
+                              {cond.passed ? 'PASS' : 'UNMET'}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {exec.outputSummary && (
                       <div className="rounded-lg border border-gray-200 bg-white px-3 py-2 text-xs text-gray-700">
-                        <span className="font-semibold text-gray-900">Skipped:</span> {exec.skipReason}
+                        <span className="font-semibold text-gray-900">
+                          {exec.status === 'SKIPPED' ? 'Skipped:' : 'Outcome summary:'}
+                        </span>{' '}
+                        {exec.outputSummary}
                       </div>
                     )}
 
@@ -312,6 +341,9 @@ export function ExecutionHistoryPanel({
                                   {step.status}
                                 </Badge>
                               </div>
+                              {step.summary && (
+                                <p className="text-[11px] text-gray-600">{step.summary}</p>
+                              )}
                               {step.errorMessage && (
                                 <p className="text-[11px] text-rose-700">{step.errorMessage}</p>
                               )}

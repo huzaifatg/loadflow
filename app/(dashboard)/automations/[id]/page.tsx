@@ -27,13 +27,18 @@ function serializeExecution(raw: Record<string, unknown>): AutomationExecutionRe
     | undefined;
   const actionRunsRaw = (raw.actionRuns as Record<string, unknown>[] | undefined) ?? [];
 
+  const condResultsRaw = Array.isArray(raw.conditionResults)
+    ? (raw.conditionResults as AutomationExecutionRecord['conditionResults'])
+    : null;
+
   return {
     id: String(raw.id),
     automationId: String(raw.automationId),
     status: String(raw.status),
-    attemptCount: Number(raw.attemptCount ?? 1),
-    maxAttempts: Number(raw.maxAttempts ?? 3),
-    skipReason: (raw.skipReason as string | null) ?? null,
+    retryCount: Number(raw.retryCount ?? 0),
+    maxRetries: Number(raw.maxRetries ?? 3),
+    outputSummary: (raw.outputSummary as string | null) ?? null,
+    conditionResults: condResultsRaw ?? undefined,
     errorMessage: (raw.errorMessage as string | null) ?? null,
     createdAt: new Date(raw.createdAt as string | Date).toISOString(),
     startedAt: raw.startedAt ? new Date(raw.startedAt as string | Date).toISOString() : null,
@@ -53,7 +58,8 @@ function serializeExecution(raw: Record<string, unknown>): AutomationExecutionRe
       sortOrder: Number(step.sortOrder ?? 0),
       actionType: step.actionType as ActionType,
       status: String(step.status),
-      attemptCount: Number(step.attemptCount ?? 1),
+      summary: (step.summary as string | null) ?? null,
+      targetHref: (step.targetHref as string | null) ?? null,
       outputType: (step.outputType as string | null) ?? null,
       outputPayload: (step.outputPayload as ActionOutputPayload | null) ?? null,
       errorMessage: (step.errorMessage as string | null) ?? null,

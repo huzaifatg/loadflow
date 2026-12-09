@@ -52,7 +52,13 @@ function buildBreadcrumbs(pathname: string): {
     const isLast = idx === segments.length - 1;
     let label = ROOT_LABELS[seg] || SUB_LABELS[seg];
     if (!label) {
-      label = seg.length > 10 ? `#${seg.slice(-6).toUpperCase()}` : seg;
+      if (seg.startsWith('demo-')) {
+        label = 'Demo Workflow';
+      } else if (segments[0] === 'automations' && idx === 1) {
+        label = 'Workflow Studio';
+      } else {
+        label = seg.length > 10 ? `#${seg.slice(-6).toUpperCase()}` : seg;
+      }
     }
     crumbs.push({
       label,

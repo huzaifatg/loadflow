@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { recordAutomationEvent, sanitizeEventPayload, boundEventPayload } from '../events';
+import {
+  recordAutomationEvent,
+  sanitizeEventPayload,
+  boundEventPayload,
+  resetAutomationEventsTableCacheForTests,
+} from '../events';
 import { commitDocument } from '@/lib/import/commit/engine';
 import { createLoadPlan, updateLoadPlan } from '@/lib/services/load-plan-service';
 import {
@@ -398,5 +403,77 @@ describe('Sprint 22 — Durable Domain Event Outbox Integration', () => {
     assert.equal(bulkRes.ok, true);
     assert.equal(bulkOutbox.length, 1);
     assert.equal(bulkOutbox[0].eventType, 'DELIVERY_OUTCOME_RECORDED');
+  });
+
+  it('never silently drops live events on transient probe errors or when automations are enabled', async () => {
+    const prevEnabled = process.env.AUTOMATION_PROCESSING_ENABLED;
+    const prevSecret = process.env.AUTOMATION_PROCESSOR_SECRET;
+    const g = globalThis as { __loadflowCheckAutomationEventsTable?: () => Promise<string | boolean> };
+    const prevProbe = g.__loadflowCheckAutomationEventsTable;
+
+    try {
+      resetAutomationEventsTableCacheForTests();
+      const created: Record<string, unknown>[] = [];
+      const liveLikeTx = {
+        $executeRawUnsafe: async () => 0,
+        automationEvent: {
+          createMany: async ({ data }: { data: Record<string, unknown>[] }) => {
+            created.push(...data);
+            return { count: data.length };
+          },
+        },
+      };
+
+      // 1. Transient probe error must NOT drop events or cache negative state
+      g.__loadflowCheckAutomationEventsTable = async () => 'error';
+      const transientRes = await recordAutomationEvent(liveLikeTx, {
+        companyId: COMP,
+        eventType: 'CSV_IMPORT_COMPLETED',
+        entityType: 'IMPORT_JOB',
+        entityId: JOB,
+        dedupeKey: 'probe-error-1',
+        payload: { inserted: 2 },
+      });
+      assert.equal(transientRes.recorded, true);
+      assert.equal(created.length, 1);
+
+      // 2. Missing table + automations enabled MUST fail loudly
+      resetAutomationEventsTableCacheForTests();
+      process.env.AUTOMATION_PROCESSING_ENABLED = 'true';
+      g.__loadflowCheckAutomationEventsTable = async () => 'missing';
+      await assert.rejects(
+        () =>
+          recordAutomationEvent(liveLikeTx, {
+            companyId: COMP,
+            eventType: 'CSV_IMPORT_COMPLETED',
+            entityType: 'IMPORT_JOB',
+            entityId: JOB,
+            dedupeKey: 'missing-strict-1',
+            payload: { inserted: 2 },
+          }),
+        /automation_events is missing while automations are enabled/i
+      );
+
+      // 3. Missing table when explicitly disabled warns and cleanly skips
+      resetAutomationEventsTableCacheForTests();
+      process.env.AUTOMATION_PROCESSING_ENABLED = 'false';
+      delete process.env.AUTOMATION_PROCESSOR_SECRET;
+      const disabledRes = await recordAutomationEvent(liveLikeTx, {
+        companyId: COMP,
+        eventType: 'CSV_IMPORT_COMPLETED',
+        entityType: 'IMPORT_JOB',
+        entityId: JOB,
+        dedupeKey: 'missing-disabled-1',
+        payload: { inserted: 2 },
+      });
+      assert.equal(disabledRes.recorded, false);
+    } finally {
+      resetAutomationEventsTableCacheForTests();
+      g.__loadflowCheckAutomationEventsTable = prevProbe;
+      if (prevEnabled === undefined) delete process.env.AUTOMATION_PROCESSING_ENABLED;
+      else process.env.AUTOMATION_PROCESSING_ENABLED = prevEnabled;
+      if (prevSecret === undefined) delete process.env.AUTOMATION_PROCESSOR_SECRET;
+      else process.env.AUTOMATION_PROCESSOR_SECRET = prevSecret;
+    }
   });
 });

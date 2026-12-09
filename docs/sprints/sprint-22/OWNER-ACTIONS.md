@@ -38,12 +38,25 @@ To halt all background automation processing immediately without touching core L
 
 ---
 
-## 3. Scheduler Setup (Vercel Cron / External Scheduler)
+## 3. Scheduler Setup & Verified Vercel Hosting Compatibility
 
-Live background processing requires an external cron trigger calling:
-- **Endpoint:** `POST https://loadflow-one.vercel.app/api/internal/automations/process` (or `GET`? Configure scheduler to send `POST` with header `Authorization: Bearer <AUTOMATION_PROCESSOR_SECRET>`, or Vercel Cron using `CRON_SECRET`).
-- **Recommended schedule:** Every 1–2 minutes (`* * * * *` or `*/2 * * * *`) depending on plan tier (`vercel.json` is intentionally left unmodified until you select your Vercel plan cron cadence).
-- **Verification:** Confirm HTTP `200` JSON response `{ ok: true, eventsProcessed, executionsProcessed, ... }` with the secret, and confirm HTTP `401` when called without Bearer token.
+### Verified Hosting Project State
+- **Vercel Team / Project:** `huzaifatgs-projects/loadflow` (`https://loadflow-one.vercel.app`, Node.js `24.x`, currently on the **Personal Hobby** tier).
+- **Endpoint Ready:** Both `POST` and `GET` handlers at `/api/internal/automations/process` verify `AUTOMATION_PROCESSING_ENABLED` and timing-safe Bearer authentication (`AUTOMATION_PROCESSOR_SECRET` or Vercel's native `CRON_SECRET`, minimum 16 chars), then execute bounded batches (`maxEvents = 25`, `maxExecutions = 10`, `maxRuntimeMs = 20000`).
+
+### Frequency, Limitations & Costs Compared
+
+| Option | Target Environment | Cadence & Precision | Monthly Cost & Platform Limits | Recommendation |
+|---|---|---|---|---|
+| **Option A — Supabase `pg_cron` + `pg_net`** (Trigger `POST .../api/internal/automations/process` via SQL Vault secret) | Current **Vercel Hobby** testing / low-traffic staging | Every **2–5 minutes** (exact Postgres minute schedule) | **\$0/month** on current tiers. Supabase free-tier projects **pause after 7 days of zero activity** (pausing `pg_cron` until next request); **Vercel Hobby ToS permits non-commercial personal use only**. | **Simplest reliable \$0/mo solution** for sub-daily background processing while testing on Vercel Hobby. |
+| **Option B — Vercel Hobby Daily Cron (`vercel.json`: `0 6 * * *`)** | Non-commercial testing without sub-daily urgency | **Once per day max** (±59 min execution window) | **\$0/month**. Native `vercel.json` cron expressions faster than once daily (e.g. `*/5 * * * *`) **fail Vercel Hobby deployment**. | Acceptable only as a daily sweep during development if immediate near-real-time firing isn't needed. |
+| **Option C — Vercel Pro Native Cron (`vercel.json`: `*/2 * * * *`)** | **Commercial Production** | Every **1–2 minutes** (per-minute precision) | **\$20/month per seat** (Pro plan). Required anyway by Vercel Terms of Service for commercial SaaS workloads; supports automatic `CRON_SECRET` Bearer auth out of the box. | **Recommended for commercial production launch**: zero external scheduler to maintain. |
+
+*(Why Next.js `after()` alone was not relied upon as the primary executor: although Vercel Fluid Compute gives Hobby functions up to 300s `maxDuration`, `after()` is best-effort without durable queue retries if a container terminates mid-run. Keeping durable outbox rows + scheduled `/api/internal/automations/process` sweeps ensures committed workflows never silently drop.)*
+
+### Verification After Configuring Scheduler
+1. Add `AUTOMATION_PROCESSOR_SECRET` (or `CRON_SECRET`, >= 32 random chars) and `AUTOMATION_PROCESSING_ENABLED=true` in Vercel Production env vars **only after** applying the Sprint 22 SQL migration.
+2. Confirm an authenticated `POST` (or Vercel Cron `GET`) returns HTTP `200` with `{ ok: true, ... }`, and an unauthenticated call returns HTTP `401`.
 
 ---
 

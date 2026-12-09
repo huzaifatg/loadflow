@@ -316,4 +316,33 @@ describe('Sprint 22 — Engine Matching, Concurrency, Revisions, Recovery & Loop
     assert.equal(res.skippedWorkspaceCount, 1);
     assert.equal(res.executionsCreated, 0);
   });
+
+  it('returns Stage 1 transient errors to PENDING while failing permanent Stage 1 errors cleanly', async () => {
+    const db = createAutomationTestDb();
+    const t0 = new Date('2026-12-09T15:00:00Z');
+    await recordAutomationEvent(db, {
+      companyId: COMP_A,
+      eventType: 'LOAD_PLAN_CREATED',
+      entityType: 'LOAD_PLAN',
+      entityId: '00000000-0000-4000-8000-000000000901',
+      dedupeKey: 'STAGE1-TRANSIENT',
+      occurredAt: t0,
+      payload: { utilizationPct: 30 },
+    });
+
+    const origFindMany = db.automation.findMany;
+    db.automation.findMany = async () => {
+      throw Object.assign(new Error('Pool timeout reaching primary'), { code: 'P2024' });
+    };
+    await processAutomationEvents(db, { now: t0 });
+    assert.equal(db.state.automationEvents[0].status, 'PENDING');
+    assert.equal(db.state.automationEvents[0].claimedBy, null);
+
+    db.automation.findMany = async () => {
+      throw new Error('Malformed invalid database constraint');
+    };
+    await processAutomationEvents(db, { now: addMinutes(t0, 1) });
+    assert.equal(db.state.automationEvents[0].status, 'FAILED');
+    db.automation.findMany = origFindMany;
+  });
 });
