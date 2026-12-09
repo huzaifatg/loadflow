@@ -21,6 +21,7 @@ import {
   Kanban,
   ShieldCheck,
   BookOpen,
+  Workflow,
 } from 'lucide-react';
 
 interface NavItem {
@@ -52,6 +53,7 @@ const NAV_GROUPS: NavGroup[] = [
       { label: 'Recommendations', href: '/loads/recommend', icon: Sparkles },
       { label: 'Load Optimizer', href: '/loads/optimize', icon: SlidersHorizontal },
       { label: 'CSV Import', href: '/import', icon: FileUp },
+      { label: 'Automations', href: '/automations', icon: Workflow },
     ],
   },
   {

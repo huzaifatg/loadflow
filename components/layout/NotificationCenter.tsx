@@ -296,7 +296,14 @@ export function NotificationCenter() {
                     )}
                   />
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs text-gray-800">{act.message}</p>
+                    <p className="text-xs text-gray-800">
+                      {act.href.startsWith('/automations') && (
+                        <span className="mr-1.5 inline-flex items-center rounded bg-primary-50 px-1.5 py-0.5 text-[10px] font-semibold text-primary-700 ring-1 ring-inset ring-primary-200">
+                          Automation
+                        </span>
+                      )}
+                      {act.message}
+                    </p>
                     <p className="mt-0.5 text-[11px] text-gray-400">
                       {formatDistanceToNow(new Date(act.createdAt), {
                         addSuffix: true,

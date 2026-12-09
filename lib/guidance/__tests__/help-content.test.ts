@@ -30,6 +30,7 @@ describe('Guidance Content Registry & Integrity', () => {
       'customer-tracking',
       'operational-monitoring',
       'company-team',
+      'automations',
       'practical-examples',
       'glossary',
     ]) {
@@ -78,6 +79,9 @@ describe('Guidance Content Registry & Integrity', () => {
       'Recovery',
       'Re-planning',
       'Tracking Milestone',
+      'Workflow Automation',
+      'Load Proposal',
+      'Dry-Run Simulation',
     ];
 
     const terms = GLOSSARY_TERMS.map((g) => g.term);

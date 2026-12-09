@@ -37,11 +37,11 @@ export function canRevokeInvitation(actorRole: Role, invitationRole: Role): bool
   return false;
 }
 
-export function canManageAutomations(role: Role): boolean {
+export function canManageAutomations(role: Role | null | undefined): boolean {
   return role === 'OWNER' || role === 'ADMIN';
 }
 
-export function canViewAutomations(role: Role): boolean {
+export function canViewAutomations(role: Role | null | undefined): boolean {
   return role === 'OWNER' || role === 'ADMIN' || role === 'MEMBER';
 }
 

@@ -23,6 +23,7 @@ const ROOT_LABELS: Record<string, string> = {
   loads: 'Load Plans',
   settings: 'Settings',
   import: 'CSV Import',
+  automations: 'Automations',
   guide: 'Guide',
 };
 
@@ -31,6 +32,7 @@ const SUB_LABELS: Record<string, string> = {
   recommend: 'Recommendations',
   optimize: 'Load Optimizer',
   calendar: 'Dispatch Calendar',
+  executions: 'Execution History',
 };
 
 function buildBreadcrumbs(pathname: string): {

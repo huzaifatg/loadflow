@@ -28,8 +28,25 @@ export async function POST(
       body = {};
     }
 
-    // Demo dry-run proposal previews can revalidate client-passed proposal cleanly read-only
-    if (auth.isDemo && body.proposal && body.proposal.kind === 'LOAD_PROPOSAL') {
+    const DRY_RUN_EXECUTION_ID = '00000000-0000-4000-8000-000000000000';
+
+    if (executionId === DRY_RUN_EXECUTION_ID) {
+      if (!body.proposal || body.proposal.kind !== 'LOAD_PROPOSAL' || !Array.isArray(body.proposal.plans)) {
+        return NextResponse.json(
+          { error: 'Valid dry-run load proposal payload is required.' },
+          { status: 400 }
+        );
+      }
+      const totalDeliveries = body.proposal.plans.reduce(
+        (sum, p) => sum + (Array.isArray(p?.deliveries) ? p.deliveries.length : 0),
+        0
+      );
+      if (body.proposal.plans.length > 50 || totalDeliveries > 200) {
+        return NextResponse.json(
+          { error: 'Proposal payload exceeds revalidation limits.' },
+          { status: 400 }
+        );
+      }
       const check = await revalidateLoadProposal(
         prisma as unknown as RevalidateProposalDb,
         auth.companyId,
@@ -37,6 +54,7 @@ export async function POST(
       );
       return NextResponse.json({ revalidation: check });
     }
+
     if (auth.isDemo) {
       return demoRestrictionResponse('Revalidating persisted automation runs');
     }

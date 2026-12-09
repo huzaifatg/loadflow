@@ -13,7 +13,9 @@ import type {
   ActionHandlerContext,
   ActionHandlerResult,
 } from './types';
-import type { LoadProposalOutputPayload } from '../types';
+import type { LoadProposalOutputPayload, ProposalRevalidationResult } from '../types';
+
+export type { ProposalRevalidationResult };
 
 function resolveTargetDate(ctx: ActionHandlerContext): Date {
   const now = ctx.now ?? new Date();
@@ -220,11 +222,7 @@ export async function revalidateLoadProposal(
   db: RevalidateProposalDb,
   companyId: string,
   proposal: LoadProposalOutputPayload
-): Promise<{
-  stillValid: boolean;
-  checkedAt: string;
-  staleReasons: string[];
-}> {
+): Promise<ProposalRevalidationResult> {
   const checkedAt = new Date().toISOString();
   const truckIds = Array.from(new Set(proposal.plans.map((p) => p.truckId)));
   const deliveryIds = Array.from(

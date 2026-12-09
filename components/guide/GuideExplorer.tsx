@@ -18,6 +18,7 @@ import {
   GitBranch,
   Layers,
   Clock,
+  Workflow,
 } from 'lucide-react';
 import { Card } from '@/components/ui/Card';
 import {
@@ -765,6 +766,56 @@ export function GuideExplorer() {
                   </li>
                   <li>
                     <strong>Keyboard Shortcuts:</strong> Press <kbd className="rounded border border-gray-300 bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold">⌘K</kbd> / <kbd className="rounded border border-gray-300 bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl+K</kbd> to open global search &amp; quick commands; press <kbd className="rounded border border-gray-300 bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold">Ctrl+B</kbd> to collapse or reopen the sidebar from anywhere in the workspace.
+                  </li>
+                </ul>
+              </SubBlock>
+            </SectionCard>
+          )}
+
+          {/* 10B. Automations (LoadFlow Studio) */}
+          {isVisible('automations') && (
+            <SectionCard
+              id="automations"
+              stepLabel="Stage 9B • LoadFlow Studio"
+              title="Visual Workflow Automations"
+              subtitle="Turn recurring dispatch preparation and exception handoffs into structured WHEN → IF → THEN workflows"
+              icon={Workflow}
+              ctaHref="/automations"
+              ctaLabel="Open Automations Studio"
+            >
+              <SubBlock title="How LoadFlow Studio Works">
+                <p>
+                  Every automation connects <strong>one Trigger</strong> (an operational event such as CSV Import Completed or Load Reconciled), <strong>zero to five AND Conditions</strong> (real workspace checks such as Eligible unassigned deliveries or Failed delivery count), and <strong>one to three ordered Actions</strong>.
+                </p>
+              </SubBlock>
+
+              <SubBlock title="Safe, Reviewable Actions Only">
+                <ul className="list-disc pl-5 space-y-1 text-xs text-gray-600">
+                  <li>
+                    <strong>Generate Optimized Load Proposal:</strong> Runs LoadFlow&apos;s multi-truck capacity allocation preview and saves the suggested truck groupings for dispatcher review without modifying active Draft loads or reserving vehicles.
+                  </li>
+                  <li>
+                    <strong>Create Internal Notification:</strong> Posts an alert directly into your workspace Notification Center with deep links back to the triggering record or automation result.
+                  </li>
+                  <li>
+                    <strong>Generate Follow-Up Summary:</strong> Builds a structured post-reconciliation or exception digest summarizing Failed, Returned, and Not Attempted stops needing recovery.
+                  </li>
+                </ul>
+              </SubBlock>
+
+              <SubBlock title="Safeguards, Draft Revisions &amp; Testing">
+                <ul className="list-disc pl-5 space-y-1 text-xs text-gray-600">
+                  <li>
+                    <strong>Dry-Run Simulation:</strong> Click <em>Test Workflow</em> at any time to evaluate every condition step and preview action outputs against sample events or live workspace counts without changing any workspace data.
+                  </li>
+                  <li>
+                    <strong>Draft vs. Active Revision Separation:</strong> Saving edits to a live workflow updates only its draft revision; the previously published active version continues running cleanly until you publish updates.
+                  </li>
+                  <li>
+                    <strong>Zero Auto-Dispatch or Destructive Mutations:</strong> Automations never dispatch trucks, cancel deliveries, rotate tracking links, or delete operational records automatically.
+                  </li>
+                  <li>
+                    <strong>Demo Workspace Experience:</strong> Visitors in the demo workspace can explore built-in templates, customize workflows locally in their browser, and run live dry-run simulations safely while persistent workspace mutations stay disabled.
                   </li>
                 </ul>
               </SubBlock>

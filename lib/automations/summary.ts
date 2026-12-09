@@ -3,7 +3,6 @@
 // without any AI/LLM dependency. Safe for both client and server bundles.
 
 import {
-  ACTION_REGISTRY,
   CONDITION_REGISTRY,
   OPERATOR_REGISTRY,
   TRIGGER_REGISTRY,
@@ -70,8 +69,10 @@ export function formatActionPhrase(action: WorkflowDefinitionV1['actions'][numbe
         : 'send an internal team alert in Notification Center';
     case 'GENERATE_FOLLOWUP_SUMMARY':
       return 'generate a structured follow-up summary';
-    default:
-      return ACTION_REGISTRY[action.type]?.shortLabel ?? action.type;
+    default: {
+      const unreachableType: string = action.type;
+      return unreachableType;
+    }
   }
 }
 

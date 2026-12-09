@@ -13,6 +13,7 @@ export type GuideSectionId =
   | 'customer-tracking'
   | 'operational-monitoring'
   | 'company-team'
+  | 'automations'
   | 'practical-examples'
   | 'glossary';
 
@@ -117,6 +118,24 @@ export const GUIDE_SECTIONS: readonly GuideSectionMeta[] = [
     keywords: ['owner', 'admin', 'member', 'invite', 'permissions', 'demo', 'subscription', 'settings', 'shortcuts'],
   },
   {
+    id: 'automations',
+    title: 'Automations (LoadFlow Studio)',
+    shortTitle: 'Automations',
+    summary:
+      'Build WHEN -> IF -> THEN rules that automatically draft load proposals, send team notifications, or prepare post-reconciliation summaries.',
+    keywords: [
+      'automations',
+      'studio',
+      'workflow',
+      'trigger',
+      'condition',
+      'action',
+      'proposal',
+      'simulate',
+      'dry-run',
+    ],
+  },
+  {
     id: 'practical-examples',
     title: 'Practical End-to-End Examples',
     shortTitle: 'Examples',
@@ -145,7 +164,11 @@ export type HelpTopicId =
   | 'customer-tracking'
   | 'csv-import'
   | 'exception-center'
-  | 'team-roles';
+  | 'team-roles'
+  | 'automation-studio'
+  | 'automation-triggers'
+  | 'automation-conditions'
+  | 'automation-dry-run';
 
 export interface ContextualHelpItem {
   title: string;
@@ -285,6 +308,53 @@ export const CONTEXTUAL_HELP: Record<HelpTopicId, ContextualHelpItem> = {
     guideSectionId: 'company-team',
     guideLinkLabel: 'Review team roles & demo rules',
   },
+  'automation-studio': {
+    title: 'LoadFlow Studio — Workflow Automations',
+    summary:
+      'Connect one operational trigger, optional conditions, and up to three safe LoadFlow actions in a linear WHEN -> IF -> THEN flow.',
+    bullets: [
+      'Automations only perform safe, reviewable steps (load proposals, team notifications, and follow-up summaries) — they never automatically dispatch trucks or delete deliveries.',
+      'Draft edits remain separate from your published Active version until you click Activate or Publish Update.',
+      'Always click Test Workflow to inspect every condition check and simulated action output before turning an automation live.',
+    ],
+    guideSectionId: 'automations',
+    guideLinkLabel: 'Learn how LoadFlow Studio works',
+  },
+  'automation-triggers': {
+    title: 'How Automation Triggers fire',
+    summary:
+      'A trigger starts your workflow immediately after a core LoadFlow operational action commits cleanly.',
+    bullets: [
+      'Choose one trigger such as CSV Import Completed, Delivery Outcome Recorded, Load Plan Created, Load Dispatched, or Load Reconciled.',
+      'Rollbacks, failed commits, and minor note/reason typo edits never trigger workflows by accident.',
+      'Each operational event triggers a given automation at most once so duplicate clicks never create duplicate alerts or proposals.',
+    ],
+    guideSectionId: 'automations',
+    guideLinkLabel: 'See supported triggers & safeguards',
+  },
+  'automation-conditions': {
+    title: 'Evaluating IF Conditions',
+    summary:
+      'Conditions check real facts about the triggering event or your live workspace before running any actions.',
+    bullets: [
+      'All configured conditions use AND logic — if any check does not match, the run completes as Skipped without alerting anyone.',
+      'You can combine event facts (such as Failed delivery count) with workspace readiness checks (such as Eligible unassigned deliveries).',
+    ],
+    guideSectionId: 'automations',
+    guideLinkLabel: 'View available condition rules',
+  },
+  'automation-dry-run': {
+    title: 'Dry-Run Simulation vs Live Runs',
+    summary:
+      'Test any workflow against sample events or your real current workspace with zero saved side effects.',
+    bullets: [
+      'Sample Event mode simulates a representative operational event immediately; Workspace Data mode evaluates your actual live orders and trucks right now.',
+      'Neither test mode posts live notifications, writes execution records, or allocates deliveries.',
+      'In the interactive Demo Workspace, you can test and customize workflows locally in your browser without modifying shared demo data.',
+    ],
+    guideSectionId: 'automations',
+    guideLinkLabel: 'Explore simulation & testing',
+  },
 };
 
 export interface GlossaryTerm {
@@ -365,6 +435,24 @@ export const GLOSSARY_TERMS: readonly GlossaryTerm[] = [
     definition:
       'A customer-visible status timestamp on a shipment tracking link (such as Assigned, In Transit, Delivered, or a schedule notice), recorded by LoadFlow rather than live GPS.',
     relatedSectionId: 'customer-tracking',
+  },
+  {
+    term: 'Workflow Automation',
+    definition:
+      'A structured WHEN -> IF -> THEN rule built in LoadFlow Studio that responds to committed operational events with approved, non-destructive actions.',
+    relatedSectionId: 'automations',
+  },
+  {
+    term: 'Load Proposal',
+    definition:
+      'A reviewable multi-truck capacity allocation preview generated by an automation without reserving trucks or assigning deliveries until a dispatcher reviews it.',
+    relatedSectionId: 'automations',
+  },
+  {
+    term: 'Dry-Run Simulation',
+    definition:
+      'A zero-mutation workflow test showing step-by-step condition evaluations and previewed action outputs using either sample events or live workspace counts.',
+    relatedSectionId: 'automations',
   },
 ] as const;
 

@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   Clock,
   CheckCircle2,
+  Workflow,
 } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/Badge';
 import { cn } from '@/lib/utils';
@@ -124,6 +125,22 @@ const STATIC_COMMANDS: PaletteItem[] = [
     sublabel: 'Bulk import deliveries, trucks, or drivers from CSV',
     href: '/import',
     icon: <FileUp className="h-4 w-4 text-gray-500" />,
+  },
+  {
+    id: 'nav-automations',
+    group: 'Navigation',
+    label: 'Automations Studio',
+    sublabel: 'Manage WHEN → IF → THEN operational workflows and execution logs',
+    href: '/automations',
+    icon: <Workflow className="h-4 w-4 text-primary-600" />,
+  },
+  {
+    id: 'act-new-automation',
+    group: 'Quick Actions',
+    label: 'Create Automation Workflow',
+    sublabel: 'Build from templates or start a visual workflow in LoadFlow Studio',
+    href: '/automations/new',
+    icon: <Workflow className="h-4 w-4 text-primary-600" />,
   },
   {
     id: 'act-guide',

@@ -226,6 +226,12 @@ export interface SimulationResult {
   summaryMessage: string;
 }
 
+export interface ProposalRevalidationResult {
+  stillValid: boolean;
+  checkedAt: string;
+  staleReasons: string[];
+}
+
 export interface AutomationTemplateSpec {
   key: string;
   name: string;

@@ -131,7 +131,8 @@ export function createAutomationTestDb(seed?: {
     row.updatedAt = new Date();
   }
 
-  const db = {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const db: any = {
     state: {
       companies,
       trucks,
