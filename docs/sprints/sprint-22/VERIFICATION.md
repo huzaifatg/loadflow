@@ -16,4 +16,9 @@ Every verification claim in Sprint 22 strictly distinguishes what was actually e
 *(Updated continuously after each checkpoint)*
 
 - **Phase 0 (`S22-01`):** Repository audit & branch verification (`feature/sprint-22-workflow-automation` at `9a2f171`) — verified via Git CLI.
-- All Sprint 22 code modules (`S22-02`..`S22-12`): **Not yet tested** (implementation starting in Checkpoint 2).
+- **Phase 1 (`S22-02`, `S22-03`, `S22-04`):**
+  - `npx prisma validate` & `node scripts/prisma-generate.mjs` — **Verified** (exit 0).
+  - `npx tsx scripts/migrate-sprint22.ts` (dry-run only; 39 statements parsed, zero DB writes) — **Verified**.
+  - `npx eslint` on all Phase 1 files — **Verified** (0 errors/warnings).
+  - Unit & Integration tests (`workflow-validation.test.ts`, `event-integration.test.ts` + full regression suite): **`427/427` passing across `164` suites** (`0` failed, `0` skipped) — **Unit/Mock-TX Integration-tested**.
+- Remaining code modules (`S22-05`..`S22-12`): **Not yet tested** (starting in Checkpoint 3).

@@ -1,24 +1,29 @@
 # Sprint 22 Agent Handoff
 
 1. **Current branch:** `feature/sprint-22-workflow-automation`
-2. **Latest committed SHA:** `9a2f171` (starting baseline from `main`; Checkpoint 1 commit imminent once these docs are committed)
-3. **Current working-tree status:** Initial Sprint 22 docs created under `docs/sprints/sprint-22/` (preparing Checkpoint 1 commit)
-4. **Current implementation phase:** Phase 0 complete -> entering Phase 1 (`S22-02` / `S22-03`)
-5. **Last completed task:** `S22-01` — Verified repository state, audited integration points, locked architecture, and created Sprint 22 continuity docs
-6. **Exact task currently in progress:** Committing Checkpoint 1 (`docs/sprints/sprint-22/*`) before editing `prisma/schema.prisma` (`S22-02`)
+2. **Latest committed SHA:** `7dd3e6d` (Checkpoint 1; Checkpoint 2 commit imminent after docs/lint finish)
+3. **Current working-tree status:** Phase 1 code + tests verified cleanly (`427/427`); committing Checkpoint 2 next.
+4. **Current implementation phase:** Phase 1 Complete -> Entering Phases 2 & 3 (`S22-05`, `S22-06`, `S22-07`)
+5. **Last completed task:** `S22-04` — Integrated `recordAutomationEvent` / `recordAutomationEvents` inside CSV commit, load create, dispatch transition, single/bulk delivery execution (excluding corrections), and reconciliation.
+6. **Exact task currently in progress:** Committing Checkpoint 2, then starting `S22-05` (extract `generateOptimizedLoadProposal` from `lib/services/load-optimizer.ts`).
 7. **Files currently being modified:** `docs/sprints/sprint-22/*.md`
-8. **What has already been implemented:** Full codebase integration audit (`lib/auth.ts`, `lib/security/*`, `lib/services/activity.ts`, `load-plan-service.ts`, `delivery-execution.ts`, `lib/import/commit/engine.ts`, `app/api/notifications/route.ts`, `components/layout/*`, `lib/guidance/help-content.ts`, `prisma/sql/sprint21_delivery_execution.sql`), Sprint 22 branch creation, and locked architectural/task docs.
-9. **What remains unfinished:** `S22-02` through `S22-12` (schema + migration, capability registry, transactional outbox hooks, optimizer refactor, action handlers, execution engine, APIs, visual Studio UI, Guide updates, and comprehensive verification).
-10. **Known errors or blockers:** None in code. External env context: `.env` points to shared prod Supabase DB (`hmbvqqnjkwupkclenflf.supabase.co`) and local Docker daemon is stopped, so Sprint 22 SQL migration must NOT be `--apply`ed automatically.
+8. **What has already been implemented:**
+   - 5 Prisma automation models & enums + `prisma/sql/sprint22_workflow_automation.sql` (39 statements w/ RLS) + `scripts/migrate-sprint22.ts` (dry-run validated).
+   - Pure client-safe capability modules under `lib/automations/` (`limits.ts`, `types.ts`, `registry.ts`, `validation.ts`, `summary.ts`, `templates.ts`).
+   - Transactional outbox writer `lib/automations/events.ts` (`createMany({ skipDuplicates: true })` PG-safe) integrated across all 5 authoritative triggers.
+   - `workflow-validation.test.ts` & `event-integration.test.ts` (`427/427` suite passing).
+9. **What remains unfinished:** `S22-05` through `S22-12` (optimizer extraction, notification reuse, condition evaluator, action handlers, dry-run simulator, lease execution engine, REST APIs, Studio UI, Guide updates, final verification).
+10. **Known errors or blockers:** None in code. Local `.env` points to shared prod Supabase DB; Sprint 22 SQL migration must stay unapplied (`DRY-RUN` only) until owner approval.
 11. **Commands already executed and their results:**
-    - `git checkout -b feature/sprint-22-workflow-automation` -> exit `0` (`9a2f171`)
-    - Repo inspection (`lib/services`, `lib/security`, `prisma/sql`, `components/layout`, `docs/sprints`) -> exit `0`
-12. **Database migration state:** Sprint 20 & Sprint 21 applied on shared DB (`main@9a2f171`). Sprint 22 SQL migration not yet authored (`S22-02` next) and MUST remain unapplied (dry-run only) on shared DB.
+    - `npx prisma validate` & `node scripts/prisma-generate.mjs` -> exit `0`
+    - `npx tsx scripts/migrate-sprint22.ts` -> dry-run exit `0` (`39` statements)
+    - `npx eslint` on Phase 1 files -> exit `0`
+    - Full unit test suite (`25` test files) -> `427/427` passing across `164` suites
+12. **Database migration state:** `prisma/sql/sprint22_workflow_automation.sql` authored and dry-run verified; NOT applied to shared DB.
 13. **Running development processes:** None.
-14. **Next concrete implementation action:** Commit Checkpoint 1 (`docs/sprints/sprint-22/*`), then start `S22-02` (edit `prisma/schema.prisma`, author `prisma/sql/sprint22_workflow_automation.sql` + `scripts/migrate-sprint22.ts`, run `npx prisma validate`, `npx prisma generate`, dry-run migration) and `S22-03` (`lib/automations/limits.ts`, `types.ts`, `registry.ts`, `validation.ts`, `summary.ts`, `templates.ts`).
+14. **Next concrete implementation action:** Commit Checkpoint 2, then execute `S22-05` (`generateOptimizedLoadProposal`), `S22-06` (`activity.ts` + `/api/notifications` + action handlers), and `S22-07` (`conditions.ts`, `simulator.ts`, `engine.ts`, `processor.ts`, `service.ts`).
 15. **Decisions that must not be unnecessarily reconsidered:**
-    - Native React structured visual workflow canvas (no React Flow dependency).
-    - 5 Prisma models (`Automation`, `AutomationRevision`, `AutomationEvent`, `AutomationExecution`, `AutomationActionExecution`).
-    - Notification integration via `ActivityEvent` (`AUTOMATION_NOTIFICATION`, `AUTOMATION_PROPOSAL_GENERATED`, `AUTOMATION_SUMMARY_GENERATED`) + `NotificationState`.
-    - Shared reusable `generateOptimizedLoadProposal` in `lib/services/load-optimizer.ts`.
-    - Strict demo isolation: interactive browser-local experimentation + read-only `/api/automations/test`; `403 DEMO_RESTRICTED` on all persistent writes/activations.
+    - Native React visual workflow canvas (zero React Flow dependency).
+    - 5 Prisma models + `createMany({ skipDuplicates: true })` PG-safe outbox writes.
+    - Outcome corrections do not emit normal `DELIVERY_OUTCOME_RECORDED` events.
+    - Reuse `ActivityEvent` + `NotificationState` for internal automation alerts.

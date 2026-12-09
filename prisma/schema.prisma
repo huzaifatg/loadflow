@@ -167,6 +167,13 @@ model Company {
   // Sprint 21 — delivery execution outcomes & reconciliation history
   executionAttempts     DeliveryExecutionAttempt[]
 
+  // Sprint 22 — visual workflow automation
+  automations                Automation[]
+  automationRevisions        AutomationRevision[]
+  automationEvents           AutomationEvent[]
+  automationExecutions       AutomationExecution[]
+  automationActionExecutions AutomationActionExecution[]
+
   @@map("companies")
 }
 
@@ -634,5 +641,207 @@ model DeliveryExecutionAttempt {
   @@index([companyId, loadPlanId])
   @@index([companyId, outcome, recordedAt])
   @@map("delivery_execution_attempts")
+}
+
+// ─── Sprint 22: LoadFlow Studio — Visual Workflow Automation ────────────────
+
+enum AutomationStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+
+  @@map("automation_status")
+}
+
+enum AutomationTriggerType {
+  CSV_IMPORT_COMPLETED
+  DELIVERY_OUTCOME_RECORDED
+  LOAD_PLAN_CREATED
+  LOAD_DISPATCHED
+  LOAD_RECONCILED
+
+  @@map("automation_trigger_type")
+}
+
+enum AutomationEventStatus {
+  PENDING
+  PROCESSING
+  PROCESSED
+  FAILED
+
+  @@map("automation_event_status")
+}
+
+enum AutomationExecutionStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  SKIPPED
+  FAILED
+  CANCELLED
+
+  @@map("automation_execution_status")
+}
+
+enum AutomationActionRunStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+
+  @@map("automation_action_run_status")
+}
+
+/// Company-scoped automation workflow metadata with independent draft and active revisions.
+model Automation {
+  id                  String                     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId           String                     @map("company_id") @db.Uuid
+  name                String                     @map("name")
+  description         String?                    @map("description")
+  triggerType         AutomationTriggerType      @map("trigger_type")
+  status              AutomationStatus           @default(DRAFT) @map("status")
+  templateKey         String?                    @map("template_key")
+  activeRevisionId    String?                    @map("active_revision_id") @db.Uuid
+  draftRevisionId     String?                    @map("draft_revision_id") @db.Uuid
+  activatedAt         DateTime?                  @map("activated_at")
+  pausedAt            DateTime?                  @map("paused_at")
+  archivedAt          DateTime?                  @map("archived_at")
+  lastExecutedAt      DateTime?                  @map("last_executed_at")
+  lastExecutionStatus AutomationExecutionStatus? @map("last_execution_status")
+  createdByUserId     String?                    @map("created_by_user_id") @db.Uuid
+  updatedByUserId     String?                    @map("updated_by_user_id") @db.Uuid
+  createdAt           DateTime                   @default(now()) @map("created_at")
+  updatedAt           DateTime                   @updatedAt @map("updated_at")
+
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  revisions  AutomationRevision[]
+  executions AutomationExecution[]
+
+  @@index([companyId, status, triggerType])
+  @@index([companyId, updatedAt])
+  @@map("automations")
+}
+
+/// Versioned snapshot of a workflow configuration so edits do not disrupt live runs or history.
+model AutomationRevision {
+  id              String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String                @map("company_id") @db.Uuid
+  automationId    String                @map("automation_id") @db.Uuid
+  versionNumber   Int                   @map("version_number")
+  schemaVersion   Int                   @default(1) @map("schema_version")
+  triggerType     AutomationTriggerType @map("trigger_type")
+  definition      Json                  @map("definition")
+  humanSummary    String                @map("human_summary")
+  isPublished     Boolean               @default(false) @map("is_published")
+  publishedAt     DateTime?             @map("published_at")
+  createdByUserId String?               @map("created_by_user_id") @db.Uuid
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  automation Automation            @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  executions AutomationExecution[]
+
+  @@unique([automationId, versionNumber])
+  @@index([companyId, automationId])
+  @@map("automation_revisions")
+}
+
+/// Durable transactional outbox for committed LoadFlow operational domain events.
+model AutomationEvent {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId      String                @map("company_id") @db.Uuid
+  eventType      AutomationTriggerType @map("event_type")
+  schemaVersion  Int                   @default(1) @map("schema_version")
+  entityType     String                @map("entity_type")
+  entityId       String                @map("entity_id") @db.Uuid
+  dedupeKey      String                @map("dedupe_key")
+  origin         String                @default("USER") @map("origin")
+  actorUserId    String?               @map("actor_user_id") @db.Uuid
+  actorLabel     String?               @map("actor_label")
+  correlationId  String?               @map("correlation_id")
+  causationId    String?               @map("causation_id")
+  payload        Json                  @map("payload")
+  occurredAt     DateTime              @default(now()) @map("occurred_at")
+  status         AutomationEventStatus @default(PENDING) @map("status")
+  claimedBy      String?               @map("claimed_by")
+  claimedAt      DateTime?             @map("claimed_at")
+  leaseExpiresAt DateTime?             @map("lease_expires_at")
+  attemptCount   Int                   @default(0) @map("attempt_count")
+  processedAt    DateTime?             @map("processed_at")
+  errorMessage   String?               @map("error_message")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  company    Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  executions AutomationExecution[]
+
+  @@unique([companyId, dedupeKey])
+  @@index([status, leaseExpiresAt, occurredAt])
+  @@index([companyId, eventType, occurredAt])
+  @@map("automation_events")
+}
+
+/// Idempotent execution record linking one event, automation, and revision with a claim lease.
+model AutomationExecution {
+  id               String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String                    @map("company_id") @db.Uuid
+  automationId     String                    @map("automation_id") @db.Uuid
+  revisionId       String                    @map("revision_id") @db.Uuid
+  eventId          String                    @map("event_id") @db.Uuid
+  triggerType      AutomationTriggerType     @map("trigger_type")
+  status           AutomationExecutionStatus @default(QUEUED) @map("status")
+  humanSummary     String                    @map("human_summary")
+  conditionResults Json?                     @map("condition_results")
+  outputSummary    String?                   @map("output_summary")
+  errorMessage     String?                   @map("error_message")
+  retryCount       Int                       @default(0) @map("retry_count")
+  maxRetries       Int                       @default(3) @map("max_retries")
+  nextRetryAt      DateTime                  @default(now()) @map("next_retry_at")
+  claimedBy        String?                   @map("claimed_by")
+  leaseExpiresAt   DateTime?                 @map("lease_expires_at")
+  startedAt        DateTime?                 @map("started_at")
+  completedAt      DateTime?                 @map("completed_at")
+  createdAt        DateTime                  @default(now()) @map("created_at")
+  updatedAt        DateTime                  @updatedAt @map("updated_at")
+
+  company    Company                     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  automation Automation                  @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  revision   AutomationRevision          @relation(fields: [revisionId], references: [id], onDelete: Cascade)
+  event      AutomationEvent             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  actionRuns AutomationActionExecution[]
+
+  @@unique([companyId, automationId, eventId])
+  @@index([status, nextRetryAt, leaseExpiresAt])
+  @@index([companyId, automationId, createdAt])
+  @@index([companyId, createdAt])
+  @@map("automation_executions")
+}
+
+/// Per-step execution output and idempotency guard preventing duplicate action effects on retry.
+model AutomationActionExecution {
+  id            String                    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String                    @map("company_id") @db.Uuid
+  executionId   String                    @map("execution_id") @db.Uuid
+  stepId        String                    @map("step_id")
+  sortOrder     Int                       @map("sort_order")
+  actionType    String                    @map("action_type")
+  status        AutomationActionRunStatus @default(PENDING) @map("status")
+  summary       String?                   @map("summary")
+  outputType    String?                   @map("output_type")
+  outputPayload Json?                     @map("output_payload")
+  targetHref    String?                   @map("target_href")
+  errorMessage  String?                   @map("error_message")
+  completedAt   DateTime?                 @map("completed_at")
+  createdAt     DateTime                  @default(now()) @map("created_at")
+  updatedAt     DateTime                  @updatedAt @map("updated_at")
+
+  company   Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  execution AutomationExecution @relation(fields: [executionId], references: [id], onDelete: Cascade)
+
+  @@unique([executionId, stepId])
+  @@index([companyId, executionId, sortOrder])
+  @@map("automation_action_executions")
 }
 

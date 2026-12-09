@@ -31,6 +31,7 @@ import {
 import { recordActivity, summarizeNames, planRef, type ActivityActor, type ActivityInput } from './activity'
 import { recordLifecycleTrackingEvents } from './tracking'
 import { executeReconciliationInTx, ExecutionError } from './delivery-execution'
+import { recordAutomationEvent, type AutomationEventWriter } from '@/lib/automations/events'
 import { format } from 'date-fns'
 
 type Tx = Prisma.TransactionClient
@@ -150,7 +151,7 @@ async function resolveTruck(tx: Tx, companyId: string, truckId: string) {
   if (!isValidUuid(truckId)) throw new LoadPlanError(400, 'Invalid truck ID format.')
   const truck = await tx.truck.findFirst({
     where: { id: truckId, companyId, isArchived: false },
-    select: { id: true, name: true, status: true },
+    select: { id: true, name: true, status: true, weightCapacity: true },
   })
   if (!truck) throw new LoadPlanError(404, 'Truck not found.')
   if (truck.status === 'MAINTENANCE') {
@@ -239,6 +240,8 @@ export async function createLoadPlan(
       await assertNoTruckConflict(tx, truckId, date, companyId)
       await assertNoDriverConflict(tx, driverId, date, companyId)
 
+      let committedTotalWeight = 0
+      let committedTruckCapacity = Number((truck as { weightCapacity?: number }).weightCapacity ?? 0)
       if (items && items.length > 0) {
         const eligibility = await validateDeliveryEligibility(tx, companyId, items, null)
         if (!eligibility.valid) {
@@ -251,6 +254,8 @@ export async function createLoadPlan(
             capacity.error!.message,
           )
         }
+        committedTotalWeight = capacity.totalWeight
+        committedTruckCapacity = capacity.truckCapacity
         warnings = await getDeliveryDateWarnings(tx, items, date, companyId)
       }
 
@@ -323,6 +328,35 @@ export async function createLoadPlan(
       }
 
       await recordActivity(tx, companyId, actor, events)
+
+      const utilizationPct =
+        committedTruckCapacity > 0
+          ? Math.round((committedTotalWeight / committedTruckCapacity) * 100)
+          : 0
+      await recordAutomationEvent(tx as unknown as AutomationEventWriter, {
+        companyId,
+        eventType: 'LOAD_PLAN_CREATED',
+        entityType: 'LOAD_PLAN',
+        entityId: plan.id,
+        dedupeKey: `LOAD_PLAN_CREATED:${plan.id}`,
+        origin: 'USER',
+        actorUserId: actor?.userId ?? null,
+        actorLabel: actor?.label ?? null,
+        payload: {
+          loadPlanId: plan.id,
+          loadPlanRef: ref,
+          planDate: format(date, 'yyyy-MM-dd'),
+          truckId,
+          truckName: truck.name,
+          truckCapacity: committedTruckCapacity,
+          totalWeight: committedTotalWeight,
+          utilizationPct,
+          hasDriver: Boolean(driverId),
+          driverId: driverId ?? null,
+          driverName: driver?.name ?? null,
+          stopCount: items?.length ?? 0,
+        },
+      })
 
       if (items && items.length > 0) {
         return (
@@ -630,8 +664,12 @@ async function applyTransition(
     }
 
     const active = dispatchableDeliveries(deliveries)
+    let dispatchedWeight = 0
+    let dispatchedTruckCapacity = 0
     if (reasons.length === 0) {
       const capacity = await validateCapacity(tx, plan.truckId, active.map(d => d.id), companyId)
+      dispatchedWeight = capacity.totalWeight
+      dispatchedTruckCapacity = capacity.truckCapacity
       if (!capacity.valid) reasons.push(capacity.error!.message)
       const truckConflict = await validateTruckConflict(tx, plan.truckId, plan.date, companyId, plan.id)
       if (!truckConflict.valid) reasons.push(truckConflict.error!.message)
@@ -643,9 +681,10 @@ async function applyTransition(
       throw new LoadPlanError(409, `Cannot dispatch: ${reasons.join(' ')}`, reasons)
     }
 
+    const dispatchedAt = new Date()
     await guardedPlanUpdate(tx, companyId, plan.id, 'READY', {
       status: 'DISPATCHED',
-      dispatchedAt: new Date(),
+      dispatchedAt,
       ...notesData,
     })
     const res = await tx.delivery.updateMany({
@@ -680,6 +719,31 @@ async function applyTransition(
       })
     }
     await recordLifecycleTrackingEvents(tx, trackingEvents)
+    await recordAutomationEvent(tx as unknown as AutomationEventWriter, {
+      companyId,
+      eventType: 'LOAD_DISPATCHED',
+      entityType: 'LOAD_PLAN',
+      entityId: plan.id,
+      dedupeKey: `LOAD_DISPATCHED:${plan.id}:${dispatchedAt.toISOString()}`,
+      origin: 'USER',
+      actorUserId: actor?.userId ?? null,
+      actorLabel: actor?.label ?? null,
+      occurredAt: dispatchedAt,
+      payload: {
+        loadPlanId: plan.id,
+        loadPlanRef: ref,
+        planDate: format(plan.date, 'yyyy-MM-dd'),
+        truckName: truck?.name ?? null,
+        driverName: driver?.name ?? null,
+        totalWeight: dispatchedWeight,
+        truckCapacity: dispatchedTruckCapacity,
+        utilizationPct:
+          dispatchedTruckCapacity > 0
+            ? Math.round((dispatchedWeight / dispatchedTruckCapacity) * 100)
+            : 0,
+        stopCount: active.length,
+      },
+    })
     return
   }
 

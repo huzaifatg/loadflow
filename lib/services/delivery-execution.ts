@@ -12,6 +12,11 @@ import {
   recordLifecycleTrackingEvent,
   recordLifecycleTrackingEvents,
 } from './tracking';
+import {
+  recordAutomationEvent,
+  recordAutomationEvents,
+  type AutomationEventWriter,
+} from '@/lib/automations/events';
 
 export const EXECUTION_OUTCOMES = [
   'DELIVERED',
@@ -790,6 +795,28 @@ export async function recordDeliveryExecutionOutcome(
         createdByUserId: actor?.userId ?? null,
       });
 
+      await recordAutomationEvent(tx as unknown as AutomationEventWriter, {
+        companyId,
+        eventType: 'DELIVERY_OUTCOME_RECORDED',
+        entityType: 'DELIVERY',
+        entityId: deliveryId,
+        dedupeKey: `DELIVERY_OUTCOME_RECORDED:${loadPlanId}:${deliveryId}:${attemptNumber}`,
+        origin: 'USER',
+        actorUserId: actor?.userId ?? null,
+        actorLabel: actor?.label ?? null,
+        occurredAt: now,
+        payload: {
+          deliveryId,
+          customerName: delivery.customerName,
+          loadPlanId,
+          loadPlanRef: ref,
+          attemptNumber,
+          outcome: clean.outcome,
+          reasonCode: clean.reasonCode,
+          deliveryStatus: nextDeliveryStatus,
+        },
+      });
+
       return {
         attempt: createdAttempt,
         deliveryStatus: nextDeliveryStatus,
@@ -1063,6 +1090,32 @@ export async function recordBulkDeliveredOutcomes(
         await recordLifecycleTrackingEvents(tx, trackingEvents);
 
         await recordActivity(tx, companyId, actor, events);
+
+        await recordAutomationEvents(
+          tx as unknown as AutomationEventWriter,
+          attemptRows.map((row, idx) => ({
+            companyId,
+            eventType: 'DELIVERY_OUTCOME_RECORDED' as const,
+            entityType: 'DELIVERY' as const,
+            entityId: row.deliveryId,
+            dedupeKey: `DELIVERY_OUTCOME_RECORDED:${loadPlanId}:${row.deliveryId}:${row.attemptNumber}`,
+            origin: 'USER' as const,
+            actorUserId: actor?.userId ?? null,
+            actorLabel: actor?.label ?? null,
+            occurredAt: now,
+            payload: {
+              deliveryId: row.deliveryId,
+              customerName: eligible[idx].customerName,
+              loadPlanId,
+              loadPlanRef: ref,
+              attemptNumber: row.attemptNumber,
+              outcome: 'DELIVERED',
+              reasonCode: null,
+              deliveryStatus: 'DELIVERED',
+              bulk: true,
+            },
+          }))
+        );
       }
 
       return {
@@ -1236,6 +1289,49 @@ export async function executeReconciliationInTx(
       },
     },
   ]);
+
+  const attemptByDeliveryId = new Map<string, { outcome: string; reasonCode?: string | null }>(
+    (plan.executionAttempts || []).map((a: { deliveryId: string; outcome: string; reasonCode?: string | null }) => [
+      a.deliveryId,
+      a,
+    ])
+  );
+  await recordAutomationEvent(tx as unknown as AutomationEventWriter, {
+    companyId,
+    eventType: 'LOAD_RECONCILED',
+    entityType: 'LOAD_PLAN',
+    entityId: loadPlanId,
+    dedupeKey: `LOAD_RECONCILED:${loadPlanId}`,
+    origin: 'USER',
+    actorUserId: options.actor?.userId ?? null,
+    actorLabel: options.actor?.label ?? null,
+    occurredAt: now,
+    payload: {
+      loadPlanId,
+      loadPlanRef: ref,
+      planDate: plan.date ? new Date(plan.date).toISOString().slice(0, 10) : now.toISOString().slice(0, 10),
+      totalDeliveries: summary.totalDispatched,
+      deliveredCount: summary.deliveredCount,
+      failedAttemptCount: summary.failedAttemptCount,
+      returnedCount: summary.returnedCount,
+      notAttemptedCount: summary.notAttemptedCount,
+      unsuccessfulCount: summary.unsuccessfulCount,
+      hasUnsuccessful: summary.unsuccessfulCount > 0,
+      unsuccessfulDeliveries: validItems
+        .filter((v: { status: string }) => v.status === 'FAILED' || v.status === 'RETURNED')
+        .slice(0, 20)
+        .map((v: { deliveryId: string; customerName: string; status: string }) => {
+          const att = attemptByDeliveryId.get(v.deliveryId);
+          const rc = att?.reasonCode;
+          return {
+            deliveryId: v.deliveryId,
+            customerName: v.customerName,
+            status: v.status,
+            reasonLabel: rc && rc in FAILURE_REASON_META ? FAILURE_REASON_META[rc as FailureReasonValue].label : null,
+          };
+        }),
+    },
+  });
 
   return { summary, reconciledAt: now };
 }

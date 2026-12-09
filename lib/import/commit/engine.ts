@@ -24,6 +24,10 @@ import {
   persistImportRow,
   updateImportJob,
 } from './persistence';
+import {
+  recordAutomationEvent,
+  type AutomationEventWriter,
+} from '@/lib/automations/events';
 
 /**
  * Commit a previewed ImportDocument to the database.
@@ -247,6 +251,25 @@ export async function commitDocument(
     };
 
     await updateImportJob(tx, profile.importJobId, 'COMPLETED', jobSummary);
+
+    await recordAutomationEvent(tx as unknown as AutomationEventWriter, {
+      companyId: profile.companyId,
+      eventType: 'CSV_IMPORT_COMPLETED',
+      entityType: 'IMPORT_JOB',
+      entityId: profile.importJobId,
+      dedupeKey: `CSV_IMPORT_COMPLETED:${profile.importJobId}`,
+      origin: 'USER',
+      actorUserId: profile.uploadedBy ?? null,
+      payload: {
+        importJobId: profile.importJobId,
+        inserted,
+        updated,
+        skipped,
+        totalCommitted: inserted + updated,
+        totalRows: doc.rows.length,
+        targetDate: new Date().toISOString().slice(0, 10),
+      },
+    });
 
     docDiagnostics.push(makeDiagnostic(
       'info',
