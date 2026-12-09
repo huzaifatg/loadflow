@@ -157,6 +157,19 @@ export async function resetDemoCompany(
     throw new NonDemoCompanyError(companyId);
   }
 
+  // Safely probe whether Sprint 22 automation tables exist before entering TX
+  // so legacy DBs or test mocks do not fail or trigger 25P02 aborted transactions.
+  let hasAutomationTables = false;
+  const probeClient = db as unknown as {
+    automation?: { findFirst?: (args: { where: { companyId: string }; select: { id: boolean } }) => Promise<unknown> };
+  };
+  if (typeof probeClient.automation?.findFirst === 'function') {
+    hasAutomationTables = await probeClient.automation
+      .findFirst({ where: { companyId }, select: { id: true } })
+      .then(() => true)
+      .catch(() => false);
+  }
+
   return client.$transaction(
     async (tx) => {
     const company = await tx.company.findUnique({
@@ -168,6 +181,20 @@ export async function resetDemoCompany(
     }
 
     // 1. Delete all dependent records strictly scoped to `companyId` in FK order
+    if (hasAutomationTables) {
+      const autoTx = tx as unknown as {
+        automationActionExecution?: { deleteMany?: (args: { where: { companyId: string } }) => Promise<unknown> };
+        automationExecution?: { deleteMany?: (args: { where: { companyId: string } }) => Promise<unknown> };
+        automationEvent?: { deleteMany?: (args: { where: { companyId: string } }) => Promise<unknown> };
+        automationRevision?: { deleteMany?: (args: { where: { companyId: string } }) => Promise<unknown> };
+        automation?: { deleteMany?: (args: { where: { companyId: string } }) => Promise<unknown> };
+      };
+      await autoTx.automationActionExecution?.deleteMany?.({ where: { companyId } });
+      await autoTx.automationExecution?.deleteMany?.({ where: { companyId } });
+      await autoTx.automationEvent?.deleteMany?.({ where: { companyId } });
+      await autoTx.automationRevision?.deleteMany?.({ where: { companyId } });
+      await autoTx.automation?.deleteMany?.({ where: { companyId } });
+    }
     await tx.deliveryTrackingEvent.deleteMany({ where: { companyId } });
     await tx.shipmentTrackingLink.deleteMany({ where: { companyId } });
     await tx.activityEvent.deleteMany({ where: { companyId } });

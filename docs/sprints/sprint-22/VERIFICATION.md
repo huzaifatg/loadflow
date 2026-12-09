@@ -24,4 +24,7 @@ Every verification claim in Sprint 22 strictly distinguishes what was actually e
 - **Phases 2 & 3 (`S22-05`, `S22-06`, `S22-07`):**
   - `npx eslint` on optimizer extract, activity/notifications, condition evaluator, action handlers, simulator, engine, processor, service, and tests — **Verified** (0 errors).
   - Unit & In-Memory Integration tests (`engine-reliability.test.ts`, `actions-simulation.test.ts` + full regression suite): **`435/435` passing across `166` suites** (`0` failed, `0` skipped) — **Unit/Mock-DB Integration-tested** (note: real PostgreSQL row locking awaits migration authorization in `OWNER-ACTIONS.md`).
-- Remaining code modules (`S22-08`..`S22-12`): **Not yet tested** (starting in Checkpoint 4).
+- **Phase 4 (`S22-08`):**
+  - `npx eslint` on `lib/prisma.ts`, `lib/security/roles.ts`, `lib/services/demo-reset.ts`, `lib/automations/events.ts`, `lib/automations/__tests__/security-api.test.ts`, `app/api/automations/**`, `app/api/internal/automations/process/route.ts` — **Verified** (exit `0`, 0 errors).
+  - Security & Full Regression Suite (`security-api.test.ts` + all 28 `lib/**/*.test.ts` files): **`439/439` passing across `167` suites** (`0` failed, `0` skipped) — **Unit/Route-Handler-tested** (note: live HTTP endpoint smoke test runs in `S22-12`).
+- Remaining code modules (`S22-09`..`S22-12`): **Not yet tested** (starting Checkpoint 5 UI build next).

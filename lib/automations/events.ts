@@ -86,6 +86,45 @@ export function boundEventPayload(payload: Record<string, unknown>): Record<stri
 }
 
 /**
+ * Cache whether `public.automation_events` exists on the connected database so
+ * pre-migration callers inside a Prisma `$transaction` never hit PostgreSQL
+ * `42P01` (`25P02` aborted transaction) before `migrate-sprint22.ts --apply` runs.
+ */
+let cachedEventsTableReady: { value: boolean; checkedAt: number } | null = null;
+const NEGATIVE_PROBE_TTL_MS = 30_000;
+
+async function ensureAutomationEventsTableExists(): Promise<boolean> {
+  if (cachedEventsTableReady?.value === true) {
+    return true;
+  }
+  if (
+    cachedEventsTableReady &&
+    !cachedEventsTableReady.value &&
+    Date.now() - cachedEventsTableReady.checkedAt < NEGATIVE_PROBE_TTL_MS
+  ) {
+    return false;
+  }
+
+  try {
+    const { prisma } = await import('../prisma');
+    const rows = await prisma.$queryRawUnsafe<{ tbl: string | null }[]>(
+      "SELECT to_regclass('public.automation_events')::text AS tbl"
+    );
+    const exists = Boolean(rows?.[0]?.tbl);
+    cachedEventsTableReady = { value: exists, checkedAt: Date.now() };
+    return exists;
+  } catch {
+    cachedEventsTableReady = { value: false, checkedAt: Date.now() };
+    return false;
+  }
+}
+
+/** Reset the outbox table probe cache (for automated tests). */
+export function resetAutomationEventsTableCacheForTests(): void {
+  cachedEventsTableReady = null;
+}
+
+/**
  * Durably write a domain event inside the caller's Prisma transaction.
  * Uses `createMany({ skipDuplicates: true })` so concurrent/idempotent retries
  * never trigger a 25P02 aborted-transaction state in PostgreSQL.
@@ -97,6 +136,13 @@ export async function recordAutomationEvents(
   const writer = tx?.automationEvent;
   if (inputs.length === 0 || !writer || (!writer.createMany && !writer.create)) {
     return { recordedCount: 0 };
+  }
+
+  if (typeof (tx as { $executeRawUnsafe?: unknown })?.$executeRawUnsafe === 'function') {
+    const ready = await ensureAutomationEventsTableExists();
+    if (!ready) {
+      return { recordedCount: 0 };
+    }
   }
 
   const rows: Prisma.AutomationEventCreateManyInput[] = inputs.map((input) => ({
